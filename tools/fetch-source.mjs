@@ -1,0 +1,49 @@
+import { createSign } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// The release controller does not contain or expose the product's Git history.
+const repository = 'buggyblues/ninoid';
+const appId = '6411156';
+const installationId = '197907455';
+const sha = process.env.NINOID_SOURCE_SHA || '';
+const key = process.env.NINOID_SOURCE_APP_KEY || '';
+if (!/^[a-f0-9]{40}$/.test(sha) || !key || existsSync('source')) {
+  console.error('Missing approved source configuration'); process.exit(1);
+}
+const encode = v => Buffer.from(JSON.stringify(v)).toString('base64url');
+const now = Math.floor(Date.now()/1000);
+const input = encode({alg:'RS256',typ:'JWT'})+'.'+encode({iat:now-30,exp:now+540,iss:appId});
+let token;
+try {
+  const jwt = input+'.'+createSign('RSA-SHA256').update(input).sign(key,'base64url');
+  const response = await fetch('https://api.github.com/app/installations/'+installationId+'/access_tokens',{
+    method:'POST',headers:{Authorization:'Bearer '+jwt,Accept:'application/vnd.github+json','Content-Type':'application/json'},
+    body:JSON.stringify({repositories:['ninoid'],permissions:{contents:'read'}})
+  });
+  if(!response.ok) throw Error('App authorization failed');
+  const data = await response.json();
+  token=data.token;
+  if(!token || data.permissions?.contents!=='read') throw Error('Invalid source scope');
+  const cwd=resolve('source'); mkdirSync(cwd);
+  const quiet=(args,env={})=>{
+    const p=spawnSync('git',args,{cwd,env:{...process.env,NINOID_SOURCE_APP_KEY:'',GIT_TERMINAL_PROMPT:'0',...env},stdio:['ignore','pipe','pipe'],encoding:'utf8'});
+    if(p.status!==0) throw Error('Source checkout failed');
+    return p.stdout.trim();
+  };
+  quiet(['init','--quiet']);
+  const auth={GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0:'Authorization: basic '+Buffer.from('x-access-token:'+token).toString('base64')};
+  if(process.argv.includes('--main-only')){
+    const main=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/main'],auth).split(/\s+/)[0];
+    if(main!==sha) throw Error('Approved main snapshot changed');
+  }
+  quiet(['fetch','--quiet','--no-tags','--depth=1','https://github.com/'+repository+'.git',sha],auth);
+  quiet(['checkout','--quiet','--detach','FETCH_HEAD']);
+  if(quiet(['rev-parse','HEAD'])!==sha || quiet(['rev-list','--count','HEAD'])!=='1') throw Error('Source identity mismatch');
+  console.log('Approved shallow source checkout verified.');
+} catch {
+  console.error('Private source checkout failed. Check restricted App configuration and the approved snapshot.'); process.exitCode=1;
+} finally {
+  if(token) await fetch('https://api.github.com/installation/token',{method:'DELETE',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}}).catch(()=>{});
+}

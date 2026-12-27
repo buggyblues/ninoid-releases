@@ -1,0 +1,409 @@
+name: Desktop release candidate
+permissions:
+  contents: read
+concurrency:
+  group: desktop-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  freeze:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '24'
+    - name: Fetch approved private source snapshot
+      working-directory: .
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
+      run: node tools/fetch-source.mjs --main-only
+    - run: |
+        set -euo pipefail
+        if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
+        npm install -g pnpm@10.33.0
+        pnpm install --frozen-lockfile
+        pnpm plugin:check
+        pnpm plugin:artifacts --build-cache
+        pnpm desktop:plugins check
+        # Read and verify the already-approved signed channel. Never publish it here.
+        pnpm desktop:plugins sync
+        pnpm desktop:plugins verify
+        mkdir -p release-lock
+        cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
+        sha256sum release-lock/plugins.lock.json > release-lock/SHA256SUMS
+
+        git rev-parse HEAD > release-lock/SOURCE
+        PRIVATE_STAGE
+        then
+          echo "Private stage passed."
+        else
+          echo "::error::Private build stage failed; inspect the source checks separately."
+          exit 1
+        fi
+      name: Validate frozen source and signed plugin channel
+    - name: Seal candidate data before artifact upload
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs seal "release-lock" "sealed-output/release-lock/bundle.enc"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: release-lock
+        path: source/sealed-output/release-lock/bundle.enc
+        if-no-files-found: error
+        retention-days: 1
+        compression-level: 0
+    environment: release-build
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+  mac:
+    needs: freeze
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - runner: macos-15
+          arch: arm64
+        - runner: macos-15-intel
+          arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    environment: mac-release
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '24'
+    - name: Fetch approved private source snapshot
+      working-directory: .
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
+      run: node tools/fetch-source.mjs
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: release-lock
+        path: source/incoming-bundles/release-lock
+    - name: Authenticate intermediate bundle
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs open "incoming-bundles/release-lock/bundle.enc" "release-lock"
+    - env:
+        RELEASE_ARCH: ${{ matrix.arch }}
+      run: |
+        set -euo pipefail
+        if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
+        set -euo pipefail
+        test "$(node -p process.arch)" = "$RELEASE_ARCH"
+        shasum -a 256 -c release-lock/SHA256SUMS
+        test "$(git rev-parse HEAD)" = "$(cat release-lock/SOURCE)"
+        cp release-lock/plugins.lock.json apps/desktop/plugins.lock.json
+        npm install -g pnpm@10.33.0
+        pnpm install --frozen-lockfile
+        pnpm plugin:artifacts --build-cache
+        pnpm desktop:plugins check
+        PRIVATE_STAGE
+        then
+          echo "Private stage passed."
+        else
+          echo "::error::Private build stage failed; inspect the source checks separately."
+          exit 1
+        fi
+      name: Build and verify native package
+    - name: Sign and notarize full DMG only
+      shell: bash
+      env:
+        RELEASE_ARCH: ${{ matrix.arch }}
+        NINOID_DESKTOP_PLUGIN_BASE: https://github.com/buggyblues/ninoid-plugins/releases/
+        NINOID_MAC_IDENTITY: ${{ secrets.NINOID_MAC_IDENTITY }}
+        NINOID_MAC_TEAM: ${{ secrets.NINOID_MAC_TEAM }}
+        NINOID_MAC_KEY_ID: ${{ secrets.NINOID_MAC_KEY_ID }}
+        NINOID_MAC_ISSUER: ${{ secrets.NINOID_MAC_ISSUER }}
+        P12: ${{ secrets.NINOID_MAC_P12_BASE64 }}
+        PASSWORD: ${{ secrets.NINOID_MAC_P12_PASSWORD }}
+        P8: ${{ secrets.NINOID_MAC_KEY_BASE64 }}
+      run: |
+        set -euo pipefail
+        if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
+        bash tools/desktop-release/mac-dmg.sh
+        PRIVATE_STAGE
+        then
+          echo "Private stage passed."
+        else
+          echo "::error::Private build stage failed; inspect the source checks separately."
+          exit 1
+        fi
+    - name: Seal candidate data before artifact upload
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs seal "release-assets" "sealed-output/candidate-mac-${{ matrix.arch }}/bundle.enc"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-mac-${{ matrix.arch }}
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        path: source/sealed-output/candidate-mac-${{ matrix.arch }}/bundle.enc
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+  linux:
+    needs: freeze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '24'
+    - name: Fetch approved private source snapshot
+      working-directory: .
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
+      run: node tools/fetch-source.mjs
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: release-lock
+        path: source/incoming-bundles/release-lock
+    - name: Authenticate intermediate bundle
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs open "incoming-bundles/release-lock/bundle.enc" "release-lock"
+    - name: Package and test native Linux and Windows cross-build
+      env:
+        NINOID_DESKTOP_PLUGIN_BASE: https://github.com/buggyblues/ninoid-plugins/releases/
+      run: |
+        set -euo pipefail
+        if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
+        set -euo pipefail
+        test "$(node -p process.arch)" = x64
+        sha256sum -c release-lock/SHA256SUMS
+        test "$(git rev-parse HEAD)" = "$(cat release-lock/SOURCE)"
+        cp release-lock/plugins.lock.json apps/desktop/plugins.lock.json
+        npm install -g pnpm@10.33.0
+        pnpm install --frozen-lockfile
+        python3 -m venv "$RUNNER_TEMP/builder"
+        source "$RUNNER_TEMP/builder/bin/activate"
+        pip install patchelf==0.19.3.0 ziglang==0.14.1
+        export ZIG="$(python -c 'import ziglang,pathlib; print(pathlib.Path(ziglang.__file__).parent / "zig")')"
+        pnpm plugin:artifacts --build-cache
+        pnpm desktop:plugins check
+        node apps/desktop/package.ts --archive
+        cd build/desktop
+        sha256sum -c Ninoid-linux-x64.tar.xz.sha256
+        mkdir -p "$RUNNER_TEMP/linux-install"
+        tar -xf Ninoid-linux-x64.tar.xz -C "$RUNNER_TEMP/linux-install"
+        cd ../..
+        xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --timings
+        xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --plugins
+        node apps/desktop/cross-package.ts win32-x64
+        mkdir -p release-assets release-windows
+        version=$(node -p "require('./package.json').version")
+        cp build/desktop/Ninoid-linux-x64.tar.xz "release-assets/Ninoid-$version-linux-x64.tar.xz"
+        cp build/desktop/Ninoid-win32-x64.7z* release-windows/
+        node tools/desktop-release/receipt.mjs release-assets linux-x64 native-p0
+        PRIVATE_STAGE
+        then
+          echo "Private stage passed."
+        else
+          echo "::error::Private build stage failed; inspect the source checks separately."
+          exit 1
+        fi
+    - name: Seal candidate data before artifact upload
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs seal "release-assets" "sealed-output/candidate-linux-x64/bundle.enc"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-linux-x64
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        path: source/sealed-output/candidate-linux-x64/bundle.enc
+    - name: Seal candidate data before artifact upload
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs seal "release-windows" "sealed-output/windows-staging/bundle.enc"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: windows-staging
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        path: source/sealed-output/windows-staging/bundle.enc
+    environment: release-build
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+  windows:
+    needs:
+    - freeze
+    - linux
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '24'
+    - name: Fetch approved private source snapshot
+      working-directory: .
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
+      run: node tools/fetch-source.mjs
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: windows-staging
+        path: source/incoming-bundles/products
+    - name: Authenticate intermediate bundle
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs open "incoming-bundles/products/bundle.enc" "products"
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: release-lock
+        path: source/incoming-bundles/release-lock
+    - name: Authenticate intermediate bundle
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs open "incoming-bundles/release-lock/bundle.enc" "release-lock"
+    - name: Validate Windows artifact in its native environment
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        try {
+          & {
+            $ErrorActionPreference = 'Stop'
+            $archive = 'products/Ninoid-win32-x64.7z'
+            if ((Get-FileHash $archive).Hash -ne ((Get-Content "$archive.sha256") -split ' ')[0]) { throw 'Checksum mismatch' }
+            $lockExpected = (Get-Content 'release-lock/SHA256SUMS' -Raw -Encoding UTF8).Split(' ')[0]
+            if ((Get-FileHash 'release-lock/plugins.lock.json').Hash -ne $lockExpected) { throw 'Catalog checksum mismatch' }
+            if ((git rev-parse HEAD) -ne (Get-Content release-lock/SOURCE).Trim()) { throw "Wrong source snapshot" }
+            Copy-Item release-lock/plugins.lock.json apps/desktop/plugins.lock.json
+            $install = Join-Path $env:RUNNER_TEMP 'Ninoid install'
+            7z x $archive "-o$install"
+            if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+            npm install -g pnpm@10.33.0
+            pnpm install --frozen-lockfile
+            $exe = Join-Path $install 'Ninoid-win32-x64/Ninoid.exe'
+            node tools/desktop-local-smoke.mjs $exe --timings
+            if ($LASTEXITCODE -ne 0) { throw 'Desktop P0 failed' }
+            node tools/desktop-local-smoke.mjs $exe --plugins
+            if ($LASTEXITCODE -ne 0) { throw 'Plugin verification failed' }
+            $status = (Get-AuthenticodeSignature $exe).Status
+            $version = node -p "require('./package.json').version"
+            New-Item -ItemType Directory -Path release-assets | Out-Null
+            Copy-Item $archive "release-assets/Ninoid-$version-win32-x64.7z"
+            if ($status -eq 'Valid') {
+              # This only validates the app entry point; a dedicated signing and full
+              # PE manifest verification job is required for a production release.
+              node tools/desktop-release/receipt.mjs release-assets win32-x64 native-p0-signing-review
+            } else {
+              node tools/desktop-release/receipt.mjs release-assets win32-x64 native-p0-unsigned
+            }
+            if ($LASTEXITCODE -ne 0) { throw 'Receipt failed' }
+          } *> (Join-Path $env:RUNNER_TEMP "ninoid-private-step.log")
+          if ($LASTEXITCODE -ne 0) { throw "Private stage failed" }
+          Write-Host "Private stage passed."
+        } catch {
+          Write-Host "::error::Private stage failed; inspect source checks separately."
+          exit 1
+        }
+    - name: Seal candidate data before artifact upload
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs seal "release-assets" "sealed-output/candidate-win32-x64/bundle.enc"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-win32-x64
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        path: source/sealed-output/candidate-win32-x64/bundle.enc
+    environment: release-build
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+  manifest:
+    needs:
+    - freeze
+    - mac
+    - linux
+    - windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '24'
+    - name: Fetch approved private source snapshot
+      working-directory: .
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
+      run: node tools/fetch-source.mjs
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        pattern: candidate-*
+        path: source/incoming-bundles/candidate
+    - name: Authenticate all candidate bundles
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: |-
+        mkdir candidate
+        for dir in incoming-bundles/candidate/candidate-*; do
+          node ../tools/sealed-bundle.mjs open "$dir/bundle.enc" "candidate/${dir##*/}"
+        done
+    - name: Reconcile all platform artifacts
+      run: |-
+        node tools/desktop-release/manifest.mjs candidate approval
+        node -e 'if(require("./approval/manifest.json").source!==require("node:child_process").execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())process.exit(1)'
+        node -e 'const m=require("./approval/manifest.json"); console.log(JSON.stringify({version:m.version,publishable:m.publishable,assets:m.assets.map(a=>({platform:a.platform,bytes:a.bytes,sha256:a.sha256,ready:a.ready}))}))'
+    - name: Seal candidate data before artifact upload
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: node ../tools/sealed-bundle.mjs seal "approval" "sealed-output/candidate-approval/bundle.enc"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-approval
+        retention-days: 1
+        if-no-files-found: error
+        path: source/sealed-output/candidate-approval/bundle.enc
+        compression-level: 0
+    environment: release-build
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    defaults:
+      run:
+        working-directory: source
+        shell: bash
+'on':
+  workflow_dispatch:
+    inputs:
+      preflight_only:
+        description: Validate the frozen source and signed plugin channel without packaging
+        type: boolean
+        default: true
+        required: true
