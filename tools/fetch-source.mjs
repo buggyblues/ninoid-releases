@@ -13,21 +13,26 @@ if (!/^[a-f0-9]{40}$/.test(sha) || !requestUrl || !requestToken || existsSync('s
   console.error('Missing approved source configuration'); process.exit(1);
 }
 let token;
+let stage = "OIDC request";
 try {
   const oidcUrl = new URL(requestUrl);
   oidcUrl.searchParams.set('audience','https://github.com/login/oauth');
   const oidc = await fetch(oidcUrl,{headers:{Authorization:'Bearer '+requestToken}});
-  if(!oidc.ok) throw Error('OIDC request failed');
+  if(!oidc.ok) { console.error('OIDC HTTP status:',oidc.status); throw Error('OIDC request failed'); }
   const jwt = (await oidc.json()).value;
   if(!jwt) throw Error('OIDC token missing');
+  stage = 'installation-token exchange';
   const response = await fetch('https://api.github.com/app/installations/'+installationId+'/access_tokens?client_id='+clientId,{
     method:'POST',headers:{Authorization:'Bearer '+jwt,Accept:'application/vnd.github+json','Content-Type':'application/json'},
     body:JSON.stringify({repositories:['ninoid'],permissions:{contents:'read'}})
   });
-  if(!response.ok) throw Error('App authorization failed');
+  if(!response.ok) { console.error('Installation token HTTP status:',response.status); throw Error('App authorization failed'); }
   const data = await response.json();
   token=data.token;
+  stage = 'read-only token scope';
   if(!token || data.permissions?.contents!=='read') throw Error('Invalid source scope');
+  console.log('Federated read-only installation token verified.');
+  stage = 'source directory initialization';
   const cwd=resolve('source'); mkdirSync(cwd);
   const quiet=(args,env={})=>{
     const p=spawnSync('git',args,{cwd,env:{...process.env,ACTIONS_ID_TOKEN_REQUEST_TOKEN:'',ACTIONS_ID_TOKEN_REQUEST_URL:'',GIT_TERMINAL_PROMPT:'0',...env},stdio:['ignore','pipe','pipe'],encoding:'utf8'});
@@ -37,15 +42,19 @@ try {
   quiet(['init','--quiet']);
   const auth={GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0:'Authorization: basic '+Buffer.from('x-access-token:'+token).toString('base64')};
   if(process.argv.includes('--main-only')){
+    stage = 'approved main identity';
     const main=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/main'],auth).split(/\s+/)[0];
     if(main!==sha) throw Error('Approved main snapshot changed');
   }
+  stage = 'shallow source fetch';
   quiet(['fetch','--quiet','--no-tags','--depth=1','https://github.com/'+repository+'.git',sha],auth);
+  stage = 'detached checkout';
   quiet(['checkout','--quiet','--detach','FETCH_HEAD']);
+  stage = 'exact snapshot verification';
   if(quiet(['rev-parse','HEAD'])!==sha || quiet(['rev-list','--count','HEAD'])!=='1') throw Error('Source identity mismatch');
   console.log('Approved shallow source checkout verified.');
 } catch {
-  console.error('Private source checkout failed. Check restricted App configuration and the approved snapshot.'); process.exitCode=1;
+  console.error('Private source stage failed:',stage); process.exitCode=1;
 } finally {
   if(token) await fetch('https://api.github.com/installation/token',{method:'DELETE',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}}).catch(()=>{});
 }
