@@ -188,7 +188,7 @@ jobs:
         compression-level: 0
         if-no-files-found: error
         path: source/sealed-output/candidate-mac-${{ matrix.arch }}/bundle.enc
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && (!inputs.diagnostic_only || !inputs.diagnostic_linux_only)
     defaults:
       run:
         working-directory: source
@@ -252,6 +252,17 @@ jobs:
         sha256sum -c Ninoid-linux-x64.tar.xz.sha256
         mkdir -p "$RUNNER_TEMP/linux-install"
         tar -xf Ninoid-linux-x64.tar.xz -C "$RUNNER_TEMP/linux-install"
+        # Preserve Chromium process sandboxing on stock Ubuntu. The portable
+        # archive is extracted as an ordinary user; configure only its verified
+        # bundled helper in this fresh isolated installation before native P0.
+        sandbox="$RUNNER_TEMP/linux-install/Ninoid-linux-x64/chrome-sandbox"
+        test -f "$sandbox"
+        test ! -L "$sandbox"
+        test "$(realpath "$sandbox")" = "$(realpath "$RUNNER_TEMP/linux-install")/Ninoid-linux-x64/chrome-sandbox"
+        file -b "$sandbox" | grep -q '^ELF '
+        sudo chown root:root "$sandbox"
+        sudo chmod 4755 "$sandbox"
+        test "$(stat -c '%u:%g:%a' "$sandbox")" = '0:0:4755'
         cd ../..
         xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --timings --verbose
         xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --plugins
@@ -473,6 +484,11 @@ jobs:
         required: true
       diagnostic_only:
         description: Diagnose Linux and Intel Mac only; skip ARM, Windows and release manifest
+        type: boolean
+        default: false
+        required: true
+      diagnostic_linux_only:
+        description: In diagnostic-only mode, test only Linux
         type: boolean
         default: false
         required: true
