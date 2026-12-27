@@ -66,11 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - runner: macos-15
-          arch: arm64
-        - runner: macos-15-intel
-          arch: x64
+        include: ${{ fromJSON(inputs.diagnostic_only && '[{"runner":"macos-15-intel","arch":"x64"}]' || '[{"runner":"macos-15","arch":"arm64"},{"runner":"macos-15-intel","arch":"x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     environment: mac-release
@@ -117,6 +113,7 @@ jobs:
         fi
       name: Build and verify native package
     - name: Sign and notarize full DMG only
+      id: mac_package
       shell: bash
       env:
         RELEASE_ARCH: ${{ matrix.arch }}
@@ -157,6 +154,19 @@ jobs:
           echo "::error::Mac package, signing, notary or native smoke stage failed."
           exit 1
         fi
+    - name: Seal bounded failure diagnostics
+      id: seal_mac_diagnostic
+      if: failure() && steps.mac_package.outcome == 'failure'
+      run: node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-private-step.log" "diagnostic-output/mac/bundle.enc"
+    - name: Upload only encrypted diagnostic envelope
+      if: failure() && steps.seal_mac_diagnostic.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-mac-${{ matrix.arch }}
+        path: source/diagnostic-output/mac/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
@@ -198,6 +208,7 @@ jobs:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs open "incoming-bundles/release-lock/bundle.enc" "release-lock"
     - name: Package and test native Linux and Windows cross-build
+      id: linux_package
       env:
         NINOID_DESKTOP_PLUGIN_BASE: https://github.com/buggyblues/ninoid-plugins/releases/
       run: |
@@ -231,7 +242,7 @@ jobs:
         mkdir -p "$RUNNER_TEMP/linux-install"
         tar -xf Ninoid-linux-x64.tar.xz -C "$RUNNER_TEMP/linux-install"
         cd ../..
-        xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --timings
+        xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --timings --verbose
         xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --plugins
         node apps/desktop/cross-package.ts win32-x64
         mkdir -p release-assets release-windows
@@ -248,6 +259,19 @@ jobs:
           echo "::error::Linux package or native smoke stage failed."
           exit 1
         fi
+    - name: Seal bounded failure diagnostics
+      id: seal_linux_diagnostic
+      if: failure() && steps.linux_package.outcome == 'failure'
+      run: node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-private-step.log" "diagnostic-output/linux/bundle.enc"
+    - name: Upload only encrypted diagnostic envelope
+      if: failure() && steps.seal_linux_diagnostic.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-linux-x64
+        path: source/diagnostic-output/linux/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
@@ -364,7 +388,7 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/candidate-win32-x64/bundle.enc
     environment: release-build
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.diagnostic_only
     defaults:
       run:
         working-directory: source
@@ -418,7 +442,7 @@ jobs:
         path: source/sealed-output/candidate-approval/bundle.enc
         compression-level: 0
     environment: release-build
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.diagnostic_only
     defaults:
       run:
         working-directory: source
@@ -430,4 +454,9 @@ jobs:
         description: Validate the frozen source and signed plugin channel without packaging
         type: boolean
         default: true
+        required: true
+      diagnostic_only:
+        description: Diagnose Linux and Intel Mac only; skip ARM, Windows and release manifest
+        type: boolean
+        default: false
         required: true
