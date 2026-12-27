@@ -22,30 +22,29 @@ jobs:
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
       run: node tools/fetch-source.mjs --main-only
-    - run: |
+    - name: Validate frozen source and signed plugin channel
+      run: |
         set -euo pipefail
-        if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
-        npm install -g pnpm@10.33.0
-        pnpm install --frozen-lockfile
-        pnpm plugin:check
-        pnpm plugin:artifacts --build-cache
-        pnpm desktop:plugins check
-        # Read and verify the already-approved signed channel. Never publish it here.
-        pnpm desktop:plugins sync
-        pnpm desktop:plugins verify
+        private_stage() {
+          local label="$1"; shift
+          if "$@" > "$RUNNER_TEMP/ninoid-private-stage.log" 2>&1; then
+            echo "$label: passed"
+          else
+            echo "::error::$label failed"
+            exit 1
+          fi
+        }
+        private_stage "Package manager" npm install -g pnpm@10.33.0
+        private_stage "Frozen dependencies" pnpm install --frozen-lockfile
+        private_stage "Source plugin lock" pnpm plugin:check
+        private_stage "Plugin build cache" pnpm plugin:artifacts --build-cache
+        private_stage "Desktop distribution policy" pnpm desktop:plugins check
+        private_stage "Signed channel sync" pnpm desktop:plugins sync
+        private_stage "Signed channel integrity" pnpm desktop:plugins verify
         mkdir -p release-lock
         cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
         sha256sum release-lock/plugins.lock.json > release-lock/SHA256SUMS
-
         git rev-parse HEAD > release-lock/SOURCE
-        PRIVATE_STAGE
-        then
-          echo "Private stage passed."
-        else
-          echo "::error::Private build stage failed; inspect the source checks separately."
-          exit 1
-        fi
-      name: Validate frozen source and signed plugin channel
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
