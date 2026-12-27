@@ -37,6 +37,7 @@ jobs:
           node tools/fetch-source.mjs --main-only
         fi
     - name: Validate frozen source and signed plugin channel
+      id: freeze_validate
       run: |
         set -euo pipefail
         private_stage() {
@@ -59,6 +60,19 @@ jobs:
         cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
         sha256sum release-lock/plugins.lock.json > release-lock/SHA256SUMS
         git rev-parse HEAD > release-lock/SOURCE
+    - name: Seal bounded preflight failure diagnostics
+      id: seal_freeze_diagnostic
+      if: failure() && inputs.preflight_only && !inputs.diagnostic_only && steps.freeze_validate.outcome == 'failure'
+      run: node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-private-stage.log" "diagnostic-output/freeze/bundle.enc"
+    - name: Upload only encrypted preflight diagnostic envelope
+      if: failure() && steps.seal_freeze_diagnostic.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-freeze
+        path: source/diagnostic-output/freeze/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
