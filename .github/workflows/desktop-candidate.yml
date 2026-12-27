@@ -130,13 +130,31 @@ jobs:
         P8: ${{ secrets.NINOID_MAC_KEY_BASE64 }}
       run: |
         set -euo pipefail
+        private_log="$RUNNER_TEMP/ninoid-private-step.log"
+        : > "$RUNNER_TEMP/ninoid-diagnostic-status"
+        safe_diagnostics() {
+          local label
+          for label in 'ERR_PNPM' 'ENOSPC' 'ENOENT' 'EACCES' 'MODULE_NOT_FOUND' 'ERR_MODULE_NOT_FOUND' 'ETIMEDOUT' 'ECONNRESET' 'Unable to locate package' 'standalone Node binary' 'Check libvips GLib linkage' 'Apple did not accept' 'timestamp service' 'AssertionError' 'xvfb-run'; do
+            if grep -Fq "$label" "$private_log"; then printf 'Diagnostic category: %s\n' "$label"; fi
+          done
+        }
+        # Private logs stay on the runner; only numeric line/status and fixed labels are emitted.
+        diagnostic_env="$RUNNER_TEMP/ninoid-diagnostic-env.sh"
+        cat > "$diagnostic_env" <<'DIAGNOSTIC'
+        unset BASH_ENV
+        set -E
+        trap 'printf "Private mac stage failed at script line %s (exit %s)\n" "$LINENO" "$?" >> "$RUNNER_TEMP/ninoid-diagnostic-status"' ERR
+        DIAGNOSTIC
+        export NINOID_DIAGNOSTIC_ENV="$diagnostic_env"
         if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
-        bash tools/desktop-release/mac-dmg.sh
+        BASH_ENV="$NINOID_DIAGNOSTIC_ENV" bash tools/desktop-release/mac-dmg.sh
         PRIVATE_STAGE
         then
           echo "Private stage passed."
         else
-          echo "::error::Private build stage failed; inspect the source checks separately."
+          grep -E '^Private mac stage failed at script line [0-9]+ \(exit [0-9]+\)$' "$RUNNER_TEMP/ninoid-diagnostic-status" | head -n 5 || true
+          safe_diagnostics
+          echo "::error::Mac package, signing, notary or native smoke stage failed."
           exit 1
         fi
     - name: Seal candidate data before artifact upload
@@ -184,8 +202,17 @@ jobs:
         NINOID_DESKTOP_PLUGIN_BASE: https://github.com/buggyblues/ninoid-plugins/releases/
       run: |
         set -euo pipefail
+        private_log="$RUNNER_TEMP/ninoid-private-step.log"
+        : > "$RUNNER_TEMP/ninoid-diagnostic-status"
+        safe_diagnostics() {
+          local label
+          for label in 'ERR_PNPM' 'ENOSPC' 'ENOENT' 'EACCES' 'MODULE_NOT_FOUND' 'ERR_MODULE_NOT_FOUND' 'ETIMEDOUT' 'ECONNRESET' 'Unable to locate package' 'standalone Node binary' 'Check libvips GLib linkage' 'Apple did not accept' 'timestamp service' 'AssertionError' 'xvfb-run'; do
+            if grep -Fq "$label" "$private_log"; then printf 'Diagnostic category: %s\n' "$label"; fi
+          done
+        }
         if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
         set -euo pipefail
+        trap 'printf "Linux build failed at command line %s (exit %s)\n" "$LINENO" "$?" >> "$RUNNER_TEMP/ninoid-diagnostic-status"' ERR
         test "$(node -p process.arch)" = x64
         sha256sum -c release-lock/SHA256SUMS
         test "$(git rev-parse HEAD)" = "$(cat release-lock/SOURCE)"
@@ -216,7 +243,9 @@ jobs:
         then
           echo "Private stage passed."
         else
-          echo "::error::Private build stage failed; inspect the source checks separately."
+          grep -E '^Linux build failed at command line [0-9]+ \(exit [0-9]+\)$' "$RUNNER_TEMP/ninoid-diagnostic-status" | head -n 5 || true
+          safe_diagnostics
+          echo "::error::Linux package or native smoke stage failed."
           exit 1
         fi
     - name: Seal candidate data before artifact upload
