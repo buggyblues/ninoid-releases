@@ -49,7 +49,11 @@ try {
   stage = 'shallow source fetch';
   quiet(['fetch','--quiet','--no-tags','--depth=1','https://github.com/'+repository+'.git',sha],auth);
   stage = 'detached checkout';
-  quiet(['checkout','--quiet','--detach','FETCH_HEAD']);
+  quiet(['checkout','--quiet','--detach','FETCH_HEAD'],{GIT_LFS_SKIP_SMUDGE:'1'});
+  stage = 'large-file scope verification';
+  const largeFiles=quiet(['lfs','ls-files','--name-only']).split('\n').filter(Boolean);
+  if(largeFiles.some(path=>!path.startsWith('packages/brand/source/'))) throw Error('Non-brand LFS payload requires separate approval');
+  console.log('Source-only brand LFS assets excluded from checkout.');
   stage = 'exact snapshot verification';
   if(quiet(['rev-parse','HEAD'])!==sha || quiet(['rev-list','--count','HEAD'])!=='1') throw Error('Source identity mismatch');
   console.log('Approved shallow source checkout verified.');
