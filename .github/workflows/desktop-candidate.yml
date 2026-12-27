@@ -27,7 +27,7 @@ jobs:
           # Each approved private snapshot is limited to diagnostics; never publish it.
           if [[ "${{ inputs.diagnostic_native_patch }}" == "true" ]]; then
             test "${{ inputs.diagnostic_linux_only }}" != "true"
-            export NINOID_DIAGNOSTIC_SOURCE_HASH="ba0191ba075bf5fff3b6cfb1dfda9abe97a42da4014f67313d3e3c9a99051e10"
+            export NINOID_DIAGNOSTIC_SOURCE_HASH="e5a6e6046288fde0d3e56fed05d189e4da356a1c9028ed82edc9c60293e463f7"
           else
             export NINOID_DIAGNOSTIC_SOURCE_HASH="4ce797f5d842aa4bf94d2dacd967b56391c4cc036efeaae985ed9360839d29f8"
           fi
