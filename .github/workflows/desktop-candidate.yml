@@ -21,7 +21,15 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-      run: node tools/fetch-source.mjs --main-only
+      run: |
+        set -euo pipefail
+        if [[ "${{ inputs.diagnostic_only }}" == "true" ]]; then
+          # A one-time approved historical snapshot for diagnostics only.
+          node -e 'const {createHash}=require("node:crypto");if(createHash("sha256").update(process.env.NINOID_SOURCE_SHA||"").digest("hex")!=="4ce797f5d842aa4bf94d2dacd967b56391c4cc036efeaae985ed9360839d29f8") {console.error("Diagnostic snapshot not approved");process.exit(1)}'
+          node tools/fetch-source.mjs
+        else
+          node tools/fetch-source.mjs --main-only
+        fi
     - name: Validate frozen source and signed plugin channel
       run: |
         set -euo pipefail
@@ -168,10 +176,12 @@ jobs:
         retention-days: 1
         if-no-files-found: error
     - name: Seal candidate data before artifact upload
+      if: ${{ !inputs.diagnostic_only }}
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs seal "release-assets" "sealed-output/candidate-mac-${{ matrix.arch }}/bundle.enc"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: ${{ !inputs.diagnostic_only }}
       with:
         name: candidate-mac-${{ matrix.arch }}
         retention-days: 1
@@ -211,6 +221,7 @@ jobs:
       id: linux_package
       env:
         NINOID_DESKTOP_PLUGIN_BASE: https://github.com/buggyblues/ninoid-plugins/releases/
+        DIAGNOSTIC_ONLY: ${{ inputs.diagnostic_only }}
       run: |
         set -euo pipefail
         private_log="$RUNNER_TEMP/ninoid-private-step.log"
@@ -244,6 +255,7 @@ jobs:
         cd ../..
         xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --timings --verbose
         xvfb-run -a node tools/desktop-local-smoke.mjs "$RUNNER_TEMP/linux-install/Ninoid-linux-x64/Ninoid" --plugins
+        if [[ "$DIAGNOSTIC_ONLY" == "true" ]]; then exit 0; fi
         node apps/desktop/cross-package.ts win32-x64
         mkdir -p release-assets release-windows
         version=$(node -p "require('./package.json').version")
@@ -273,10 +285,12 @@ jobs:
         retention-days: 1
         if-no-files-found: error
     - name: Seal candidate data before artifact upload
+      if: ${{ !inputs.diagnostic_only }}
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs seal "release-assets" "sealed-output/candidate-linux-x64/bundle.enc"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: ${{ !inputs.diagnostic_only }}
       with:
         name: candidate-linux-x64
         retention-days: 1
@@ -284,10 +298,12 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/candidate-linux-x64/bundle.enc
     - name: Seal candidate data before artifact upload
+      if: ${{ !inputs.diagnostic_only }}
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs seal "release-windows" "sealed-output/windows-staging/bundle.enc"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: ${{ !inputs.diagnostic_only }}
       with:
         name: windows-staging
         retention-days: 1
