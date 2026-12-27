@@ -1,0 +1,44 @@
+name: Release runner preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-runner-preflight
+  cancel-in-progress: false
+jobs:
+  verify:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - runner: windows-2025
+            platform: win32
+            arch: x64
+          - runner: macos-15
+            platform: darwin
+            arch: arm64
+          - runner: macos-15-intel
+            platform: darwin
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Verify native runner and toolchain
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1); console.log(process.platform,process.arch,process.version)"
+      - name: Apple signing and notarization tools available
+        if: runner.os == 'macOS'
+        run: |
+          xcrun --find notarytool
+          xcrun --find stapler
+          command -v codesign
+          command -v hdiutil
