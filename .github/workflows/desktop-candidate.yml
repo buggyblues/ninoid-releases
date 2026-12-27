@@ -17,6 +17,15 @@ jobs:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
       with:
         node-version: '24'
+    - name: Guard isolated regeneration mode
+      working-directory: .
+      if: ${{ inputs.regenerate_only }}
+      run: |
+        set -euo pipefail
+        test "${{ inputs.preflight_only }}" = "true"
+        test "${{ inputs.diagnostic_only }}" = "false"
+        test "${{ inputs.diagnostic_linux_only }}" = "false"
+        test "${{ inputs.diagnostic_native_patch }}" = "false"
     - name: Fetch approved private source snapshot
       working-directory: .
       env:
@@ -36,8 +45,53 @@ jobs:
         else
           node tools/fetch-source.mjs --main-only
         fi
+    - name: Prepare isolated generated catalog review
+      id: regenerate_catalog
+      if: ${{ inputs.regenerate_only }}
+      env:
+        NINOID_REGEN_SOURCE_HASH: "48d6bdf2de42405fd49282043d3b7a63c5f10a0837bed0b24fe13ccb22d9e457"
+      run: |
+        set -euo pipefail
+        if ! npm install -g pnpm@10.33.0 > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
+          echo "::error::Package manager setup failed"
+          exit 1
+        fi
+        if ! pnpm install --frozen-lockfile > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
+          echo "::error::Frozen dependencies failed"
+          exit 1
+        fi
+        if ! node ../tools/regenerate-catalog-review.mjs "diagnostic-output/catalog/bundle.enc" > "$RUNNER_TEMP/ninoid-regeneration-summary.log" 2>&1; then
+          echo "::error::Isolated catalog generation or verification failed"
+          exit 1
+        fi
+        grep -E '^Encrypted generated catalog review created; strict checks passed; files=[0-9]+; version patches=[0-9]+$' "$RUNNER_TEMP/ninoid-regeneration-summary.log"
+    - name: Upload only encrypted generated catalog review
+      if: ${{ inputs.regenerate_only && steps.regenerate_catalog.outcome == 'success' }}
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: catalog-review
+        path: source/diagnostic-output/catalog/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+    - name: Seal bounded regeneration failure
+      id: seal_regenerate_failure
+      if: failure() && inputs.regenerate_only && steps.regenerate_catalog.outcome == 'failure'
+      run: |
+        cat "$RUNNER_TEMP/ninoid-regeneration.log" "$RUNNER_TEMP/ninoid-regeneration-summary.log" > "$RUNNER_TEMP/ninoid-regeneration-combined.log" 2>/dev/null || true
+        node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-regeneration-combined.log" "diagnostic-output/regenerate/bundle.enc"
+    - name: Upload only encrypted regeneration failure
+      if: failure() && steps.seal_regenerate_failure.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-regeneration
+        path: source/diagnostic-output/regenerate/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
     - name: Validate frozen source and signed plugin channel
       id: freeze_validate
+      if: ${{ !inputs.regenerate_only }}
       run: |
         set -euo pipefail
         private_stage() {
@@ -74,10 +128,12 @@ jobs:
         retention-days: 1
         if-no-files-found: error
     - name: Seal candidate data before artifact upload
+      if: ${{ !inputs.regenerate_only }}
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs seal "release-lock" "sealed-output/release-lock/bundle.enc"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: ${{ !inputs.regenerate_only }}
       with:
         name: release-lock
         path: source/sealed-output/release-lock/bundle.enc
@@ -509,6 +565,11 @@ jobs:
         required: true
       diagnostic_linux_only:
         description: In diagnostic-only mode, test only Linux
+        type: boolean
+        default: false
+        required: true
+      regenerate_only:
+        description: Generate and verify catalog changes in isolation; upload encrypted review only; requires preflight
         type: boolean
         default: false
         required: true
