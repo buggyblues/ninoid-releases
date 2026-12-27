@@ -1,24 +1,26 @@
-import { createSign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 // The release controller does not contain or expose the product's Git history.
 const repository = 'buggyblues/ninoid';
-const appId = '6411156';
+const clientId = 'Iv23lirqu8QZZklcljd1';
 const installationId = '197907455';
 const sha = process.env.NINOID_SOURCE_SHA || '';
-const key = process.env.NINOID_SOURCE_APP_KEY || '';
-if (!/^[a-f0-9]{40}$/.test(sha) || !key || existsSync('source')) {
+const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+if (!/^[a-f0-9]{40}$/.test(sha) || !requestUrl || !requestToken || existsSync('source')) {
   console.error('Missing approved source configuration'); process.exit(1);
 }
-const encode = v => Buffer.from(JSON.stringify(v)).toString('base64url');
-const now = Math.floor(Date.now()/1000);
-const input = encode({alg:'RS256',typ:'JWT'})+'.'+encode({iat:now-30,exp:now+540,iss:appId});
 let token;
 try {
-  const jwt = input+'.'+createSign('RSA-SHA256').update(input).sign(key,'base64url');
-  const response = await fetch('https://api.github.com/app/installations/'+installationId+'/access_tokens',{
+  const oidcUrl = new URL(requestUrl);
+  oidcUrl.searchParams.set('audience','https://github.com/login/oauth');
+  const oidc = await fetch(oidcUrl,{headers:{Authorization:'Bearer '+requestToken}});
+  if(!oidc.ok) throw Error('OIDC request failed');
+  const jwt = (await oidc.json()).value;
+  if(!jwt) throw Error('OIDC token missing');
+  const response = await fetch('https://api.github.com/app/installations/'+installationId+'/access_tokens?client_id='+clientId,{
     method:'POST',headers:{Authorization:'Bearer '+jwt,Accept:'application/vnd.github+json','Content-Type':'application/json'},
     body:JSON.stringify({repositories:['ninoid'],permissions:{contents:'read'}})
   });
@@ -28,7 +30,7 @@ try {
   if(!token || data.permissions?.contents!=='read') throw Error('Invalid source scope');
   const cwd=resolve('source'); mkdirSync(cwd);
   const quiet=(args,env={})=>{
-    const p=spawnSync('git',args,{cwd,env:{...process.env,NINOID_SOURCE_APP_KEY:'',GIT_TERMINAL_PROMPT:'0',...env},stdio:['ignore','pipe','pipe'],encoding:'utf8'});
+    const p=spawnSync('git',args,{cwd,env:{...process.env,ACTIONS_ID_TOKEN_REQUEST_TOKEN:'',ACTIONS_ID_TOKEN_REQUEST_URL:'',GIT_TERMINAL_PROMPT:'0',...env},stdio:['ignore','pipe','pipe'],encoding:'utf8'});
     if(p.status!==0) throw Error('Source checkout failed');
     return p.stdout.trim();
   };

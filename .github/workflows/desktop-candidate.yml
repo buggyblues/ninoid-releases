@@ -1,6 +1,7 @@
 name: Desktop release candidate
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: desktop-candidate-${{ github.ref }}
   cancel-in-progress: false
@@ -20,7 +21,6 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
       run: node tools/fetch-source.mjs --main-only
     - run: |
         set -euo pipefail
@@ -86,7 +86,6 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -172,7 +171,6 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -267,7 +265,6 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -363,7 +360,6 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        NINOID_SOURCE_APP_KEY: ${{ secrets.NINOID_SOURCE_APP_KEY }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
