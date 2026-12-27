@@ -20,14 +20,14 @@ jobs:
     - name: Fetch approved private source snapshot
       working-directory: .
       env:
-        NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_mac_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_native_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
       run: |
         set -euo pipefail
         if [[ "${{ inputs.diagnostic_only }}" == "true" ]]; then
           # Each approved private snapshot is limited to diagnostics; never publish it.
-          if [[ "${{ inputs.diagnostic_mac_patch }}" == "true" ]]; then
+          if [[ "${{ inputs.diagnostic_native_patch }}" == "true" ]]; then
             test "${{ inputs.diagnostic_linux_only }}" != "true"
-            export NINOID_DIAGNOSTIC_SOURCE_HASH="c4fd162b81d64358ee6528eaab1822afce006ab1ca0790b0a7772cba6eec8b7d"
+            export NINOID_DIAGNOSTIC_SOURCE_HASH="ba0191ba075bf5fff3b6cfb1dfda9abe97a42da4014f67313d3e3c9a99051e10"
           else
             export NINOID_DIAGNOSTIC_SOURCE_HASH="4ce797f5d842aa4bf94d2dacd967b56391c4cc036efeaae985ed9360839d29f8"
           fi
@@ -94,7 +94,7 @@ jobs:
     - name: Fetch approved private source snapshot
       working-directory: .
       env:
-        NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_mac_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_native_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -213,7 +213,7 @@ jobs:
     - name: Fetch approved private source snapshot
       working-directory: .
       env:
-        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_native_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -328,7 +328,7 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/windows-staging/bundle.enc
     environment: release-build
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && (!inputs.diagnostic_only || !inputs.diagnostic_mac_patch)
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
     defaults:
       run:
         working-directory: source
@@ -498,8 +498,8 @@ jobs:
         type: boolean
         default: false
         required: true
-      diagnostic_mac_patch:
-        description: In diagnostic-only mode, verify the approved Mac signing repair snapshot only
+      diagnostic_native_patch:
+        description: In diagnostic-only mode, verify the approved native acceptance repair snapshot
         type: boolean
         default: false
         required: true
