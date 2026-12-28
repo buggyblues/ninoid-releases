@@ -26,6 +26,27 @@ for(const d of readdirSync('plugins',{withFileTypes:true})){
   const path='plugins/'+d.name+'/plugin.json';
   try {const data=JSON.parse(readFileSync(path,'utf8'));if(manifests.has(data.id))throw Error('Duplicate manifest id');manifests.set(data.id,{owner:d.name,path});}catch(e){if(e.code!=='ENOENT')throw e;}
 }
+function syncCompanionVersion(owner,manifest,next){
+  const id=manifest.id, old=manifest.version;
+  let path, before, after;
+  if(id==='ninoid.blender'&&owner==='blender'){
+    path='plugins/blender/native/blender_manifest.toml';
+    before=readFileSync(path,'utf8');
+    const line='version = "'+old+'"';
+    if(before.split(line).length!==2)throw Error('Blender companion version not unique');
+    after=before.replace(line,'version = "'+next+'"');
+  } else if(id==='ninoid.photoshop'&&owner==='photoshop'){
+    path='plugins/photoshop/native/manifest.json';
+    before=readFileSync(path,'utf8');
+    const v=JSON.parse(before);if(v.version!==old)throw Error('Photoshop companion version does not match');
+    const pattern=new RegExp('"version"\\s*:\\s*"'+old.replaceAll('.','\\.')+'"','g');
+    const matches=[...before.matchAll(pattern)];if(matches.length!==1)throw Error('Photoshop companion version not unique');
+    after=before.replace(pattern,m=>m.replace('"'+old+'"','"'+next+'"'));
+    v.version=next;if(JSON.stringify(v)!==JSON.stringify(JSON.parse(after)))throw Error('Photoshop companion non-version changes');
+  } else return;
+  if(after===before)throw Error('Companion version update has no effect');
+  writeFileSync(path,after);
+}
 let r=run(['plugin:pack']);const bumped=new Set();
 for(let i=0;!r.ok&&i<4;i++){
   const m=r.s.match(/Immutable plugin versions changed\. Increase their release versions: ((?:[a-z0-9][a-z0-9.-]*@\d+\.\d+\.\d+)(?:, [a-z0-9][a-z0-9.-]*@\d+\.\d+\.\d+)*)\s*(?:\r?\n|$)/);
@@ -36,6 +57,7 @@ for(let i=0;!r.ok&&i<4;i++){
     if(!f||bumped.has(id))throw Error('Unsupported or repeated immutable plugin version conflict');
     const current=JSON.parse(readFileSync(f.path,'utf8'));
     if(current.version!==version||!locked.some(p=>p.id===id&&p.version===version))throw Error('Unexpected plugin version conflict');
+    syncCompanionVersion(f.owner,current,version.replace(/\d+$/,n=>String(Number(n)+1)));
     bumped.add(id);owners.push(f.owner);
   }
   r=run(['plugin:pack','--patch',owners.join(',')]);
@@ -45,7 +67,7 @@ const check=run(['plugin:check']);if(!check.ok)throw Error('Generated source cat
 const policy=run(['desktop:plugins','check']);if(!policy.ok)throw Error('Desktop plugin distribution policy failed');
 const changes=git('diff','--name-only','-z','HEAD').split('\0').filter(Boolean);
 const untracked=git('ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean);
-const allowed=p=>p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
+const allowed=p=>['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
 const files=[];
 for(const path of [...new Set([...changes,...untracked])].sort()){
   if(!allowed(path))throw Error('Unexpected generated path: '+path);
