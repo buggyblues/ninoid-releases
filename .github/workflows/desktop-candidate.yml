@@ -66,6 +66,8 @@ jobs:
           fi
           node -e 'const {createHash}=require("node:crypto");if(createHash("sha256").update(process.env.NINOID_SOURCE_SHA||"").digest("hex")!==process.env.NINOID_DIAGNOSTIC_SOURCE_HASH) {console.error("Diagnostic snapshot not approved");process.exit(1)}'
           node tools/fetch-source.mjs
+        elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
         else
           node tools/fetch-source.mjs --main-only
         fi
