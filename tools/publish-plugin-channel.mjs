@@ -98,7 +98,24 @@ export async function notices(){return Buffer.from(reviewed.notices.content,'bas
   if(!jwt)throw Error('Missing OIDC assertion');
   stage='Scoped publisher installation exchange';
   const response=await fetch('https://api.github.com/app/installations/'+e.PUBLISHER_INSTALLATION_ID+'/access_tokens?client_id='+e.PUBLISHER_CLIENT_ID,{method:'POST',headers:{Authorization:'Bearer '+jwt,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({repositories:['ninoid-plugins'],permissions:{contents:'write',administration:'read'}})});
-  if(!response.ok)throw Error('Publisher exchange failed');
+  if(!response.ok){
+    // Never emit credentials, assertion payloads, or raw response bodies.
+    const payload=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url').toString('utf8'));
+    const claimChecks={
+      subject:payload.sub==='repo:buggyblues/ninoid-releases:environment:plugin-publish',
+      repo:payload.repository==='buggyblues/ninoid-releases',
+      branch:payload.ref==='refs/heads/main',
+      workflow:payload.workflow_ref==='buggyblues/ninoid-releases/.github/workflows/publish-plugin-channel.yml@refs/heads/main',
+      event:payload.event_name==='workflow_dispatch',
+      audience:payload.aud==='https://github.com/login/oauth',
+      environment:payload.environment==='plugin-publish'
+    };
+    let source='';
+    try{const v=await response.json();source=typeof v.message==='string'?v.message:'';}catch{}
+    const category=/policy|claim|federat|issuer|subject|audience/i.test(source)?'policy':/permission|scope/i.test(source)?'scope':/not found/i.test(source)?'not-found':/credential|authentication|unauthorized|jwt/i.test(source)?'authentication':/validation|invalid|unprocessable/i.test(source)?'validation':/rate limit/i.test(source)?'rate-limit':'other';
+    console.error('Publisher exchange HTTP status:',response.status,'category:',category,'expected claim matches:',JSON.stringify(claimChecks));
+    throw Error('Publisher exchange failed');
+  }
   const data=await response.json();
   token=data.token;
   if(!token||data.permissions?.contents!=='write'||data.permissions?.administration!=='read'||Object.keys(data.permissions).some(x=>!['contents','administration','metadata'].includes(x)))throw Error('Unexpected publisher permissions');
