@@ -19,21 +19,23 @@ function run(args) {
   if(p.error) throw p.error;
   return {ok:p.status===0,s};
 }
-// Preserve delivery strategy; remove only the duplicate on-demand entry proven by strict policy check.
+// Review only: preserve every existing delivery category; propose on-demand for the exact six new optional plugins.
 const desktopPolicyPath='distribution/presets/desktop-core.json';
 const policyBefore=readFileSync(desktopPolicyPath,'utf8');
 const policyData=JSON.parse(policyBefore);
-const duplicate='ninoid.plush-pattern';
-const index=policyData.onDemand.lastIndexOf(duplicate);
-if(policyData.onDemand.filter(x=>x===duplicate).length!==2||policyData.bundled.includes(duplicate)||policyData.preload.includes(duplicate))throw Error('Unexpected plush delivery policy');
-policyData.onDemand.splice(index,1);
-const matches=[...policyBefore.matchAll(/^    "ninoid\.plush-pattern",\r?\n/gm)];
-if(matches.length!==2)throw Error('Unexpected duplicate delivery policy formatting');
-const last=matches.at(-1);
-const policyAfter=policyBefore.slice(0,last.index)+policyBefore.slice(last.index+last[0].length);
-if(JSON.stringify(JSON.parse(policyAfter))!==JSON.stringify(policyData))throw Error('Policy change beyond duplicate on-demand entry');
-writeFileSync(desktopPolicyPath,policyAfter);
 const locked=JSON.parse(readFileSync('distribution/catalog/releases.lock.json','utf8')).releases;
+const expectedNew=['ninoid.atelier','ninoid.douyin','ninoid.ppt','ninoid.tiktok','ninoid.wechat-channels','ninoid.x'];
+const strategies=[...policyData.bundled,...policyData.preload,...policyData.onDemand];
+const lockedIds=locked.map(p=>p.id);
+const missing=lockedIds.filter(id=>!strategies.includes(id)).sort();
+if(new Set(strategies).size!==strategies.length||new Set(lockedIds).size!==lockedIds.length||strategies.some(id=>!lockedIds.includes(id))||JSON.stringify(missing)!==JSON.stringify(expectedNew))throw Error('Unexpected desktop delivery catalog; inspect before policy changes');
+const last=JSON.stringify(policyData.onDemand.at(-1));
+const marker='    '+last+'\n  ]';
+if(policyBefore.split(marker).length!==2)throw Error('Unexpected existing on-demand policy formatting');
+const policyAfter=policyBefore.replace(marker,'    '+last+',\n'+expectedNew.map(id=>'    '+JSON.stringify(id)).join(',\n')+'\n  ]');
+policyData.onDemand.push(...expectedNew);
+if(JSON.stringify(JSON.parse(policyAfter))!==JSON.stringify(policyData))throw Error('Policy change beyond exact new on-demand entries');
+writeFileSync(desktopPolicyPath,policyAfter);
 const manifests=new Map();
 for(const d of readdirSync('plugins',{withFileTypes:true})){
   if(!d.isDirectory()||!/^[-a-z0-9]+$/.test(d.name))continue;
