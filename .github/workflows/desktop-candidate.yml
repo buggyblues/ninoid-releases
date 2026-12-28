@@ -17,6 +17,20 @@ jobs:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
       with:
         node-version: '24'
+    - name: Guard exact frozen Windows recovery
+      working-directory: .
+      if: ${{ inputs.windows_recovery_only }}
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+      run: |
+        set -euo pipefail
+        test "${{ inputs.preflight_only }}" = "false"
+        test "${{ inputs.diagnostic_only }}" = "false"
+        test "${{ inputs.diagnostic_linux_only }}" = "false"
+        test "${{ inputs.diagnostic_native_patch }}" = "false"
+        test "${{ inputs.channel_review_only }}" = "false"
+        test "${{ inputs.regenerate_only }}" = "false"
+        node -e 'const {createHash}=require("node:crypto");if(createHash("sha256").update(process.env.NINOID_SOURCE_SHA||"").digest("hex")!=="51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141")throw Error("Recovery source changed");console.log("Exact recovery freeze verified")'
     - name: Guard isolated regeneration mode
       working-directory: .
       if: ${{ inputs.regenerate_only }}
@@ -319,7 +333,7 @@ jobs:
         compression-level: 0
         if-no-files-found: error
         path: source/sealed-output/candidate-mac-${{ matrix.arch }}/bundle.enc
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && (!inputs.diagnostic_only || !inputs.diagnostic_linux_only)
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.windows_recovery_only && (!inputs.diagnostic_only || !inputs.diagnostic_linux_only)
     defaults:
       run:
         working-directory: source
@@ -453,15 +467,78 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/windows-staging/bundle.enc
     environment: release-build
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only
+    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.windows_recovery_only
     defaults:
       run:
         working-directory: source
         shell: bash
+  reuse_verified_platforms:
+    needs: freeze
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_recovery_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+    - name: Verify exact prior candidate identity and successful native jobs
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406" > prior.json
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406/jobs" > jobs.json
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406/artifacts" > artifacts.json
+        node -e 'const r=require("./prior.json"),j=require("./jobs.json").jobs,a=require("./artifacts.json").artifacts;if(r.head_sha!=="c45423c07b46aa90760a1151bd3fce4db771799f"||r.status!=="completed"||r.event!=="workflow_dispatch"||r.head_branch!=="main"||r.path!==".github/workflows/desktop-candidate.yml")throw Error("Unexpected prior run");for(const n of ["freeze","linux","mac (macos-15, arm64)","mac (macos-15-intel, x64)"])if(j.filter(x=>x.name===n&&x.conclusion==="success").length!==1)throw Error("Missing native proof");if(!j.some(x=>x.name==="windows"&&x.conclusion==="failure"))throw Error("Unexpected recovery reason");for(const n of ["candidate-mac-arm64","candidate-mac-x64","candidate-linux-x64","windows-staging"])if(a.filter(x=>x.name===n&&!x.expired&&/^sha256:[0-9a-f]{64}$/.test(x.digest)).length!==1)throw Error("Missing unique authenticated artifact");const w=a.find(x=>x.name==="windows-staging");if(w.id!==18017430403||w.digest!=="sha256:141b9f09d0a5072d07de062d049beab66a84910833072a7a407f3d386aa8372b")throw Error("Unexpected Windows staging digest");console.log("Exact prior run: three native platform receipts and Windows staging verified")'
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: candidate-mac-arm64
+        github-token: ${{ github.token }}
+        run-id: 52209736406
+        path: reused/candidate-mac-arm64
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-mac-arm64
+        path: reused/candidate-mac-arm64/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: candidate-mac-x64
+        github-token: ${{ github.token }}
+        run-id: 52209736406
+        path: reused/candidate-mac-x64
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-mac-x64
+        path: reused/candidate-mac-x64/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: candidate-linux-x64
+        github-token: ${{ github.token }}
+        run-id: 52209736406
+        path: reused/candidate-linux-x64
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: candidate-linux-x64
+        path: reused/candidate-linux-x64/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
   windows:
     needs:
     - freeze
     - linux
+    - reuse_verified_platforms
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -477,9 +554,17 @@ jobs:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
       run: node tools/fetch-source.mjs
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ !inputs.windows_recovery_only }}
       with:
         name: windows-staging
         path: source/incoming-bundles/products
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.windows_recovery_only }}
+      with:
+        name: windows-staging
+        path: source/incoming-bundles/products
+        github-token: ${{ github.token }}
+        run-id: 52209736406
     - name: Authenticate intermediate bundle
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
@@ -493,28 +578,39 @@ jobs:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs open "incoming-bundles/release-lock/bundle.enc" "release-lock"
     - name: Validate Windows artifact in its native environment
+      id: windows_native_p0
       shell: pwsh
       run: |
         $ErrorActionPreference = "Stop"
+        $script:stage = "archive checksum"
         try {
           & {
             $ErrorActionPreference = 'Stop'
             $archive = 'products/Ninoid-win32-x64.7z'
             if ((Get-FileHash $archive).Hash -ne ((Get-Content "$archive.sha256") -split ' ')[0]) { throw 'Checksum mismatch' }
+            $script:stage = 'frozen source and catalog checksum'
             $lockExpected = (Get-Content 'release-lock/SHA256SUMS' -Raw -Encoding UTF8).Split(' ')[0]
             if ((Get-FileHash 'release-lock/plugins.lock.json').Hash -ne $lockExpected) { throw 'Catalog checksum mismatch' }
             if ((git rev-parse HEAD) -ne (Get-Content release-lock/SOURCE).Trim()) { throw "Wrong source snapshot" }
             Copy-Item release-lock/plugins.lock.json apps/desktop/plugins.lock.json
+            $script:stage = 'native extraction'
             $install = Join-Path $env:RUNNER_TEMP 'Ninoid install'
             7z x $archive "-o$install"
             if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+            $script:stage = 'package manager setup'
             npm install -g pnpm@10.33.0
+            if ($LASTEXITCODE -ne 0) { throw 'Package manager setup failed' }
+            $script:stage = 'install frozen dependencies'
             pnpm install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { throw 'Frozen dependency installation failed' }
             $exe = Join-Path $install 'Ninoid-win32-x64/Ninoid.exe'
+            $script:stage = 'native desktop P0'
             node tools/desktop-local-smoke.mjs $exe --timings
             if ($LASTEXITCODE -ne 0) { throw 'Desktop P0 failed' }
+            $script:stage = 'native plugin P0'
             node tools/desktop-local-smoke.mjs $exe --plugins
             if ($LASTEXITCODE -ne 0) { throw 'Plugin verification failed' }
+            $script:stage = 'native signature status and receipt'
             $status = (Get-AuthenticodeSignature $exe).Status
             $version = node -p "require('./package.json').version"
             New-Item -ItemType Directory -Path release-assets | Out-Null
@@ -531,9 +627,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Private stage failed" }
           Write-Host "Private stage passed."
         } catch {
-          Write-Host "::error::Private stage failed; inspect source checks separately."
+          Write-Host "::error::Private Windows stage failed: $script:stage"
           exit 1
         }
+    - name: Seal bounded Windows failure diagnostics
+      id: seal_windows_diagnostic
+      if: failure() && steps.windows_native_p0.outcome == 'failure'
+      run: node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-private-step.log" "diagnostic-output/windows/bundle.enc"
+    - name: Upload only encrypted Windows diagnostic envelope
+      if: failure() && steps.seal_windows_diagnostic.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-win32-x64
+        path: source/diagnostic-output/windows/bundle.enc
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
@@ -546,7 +655,7 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/candidate-win32-x64/bundle.enc
     environment: release-build
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.diagnostic_only
+    if: always() && github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.diagnostic_only && needs.freeze.result == 'success' && ((!inputs.windows_recovery_only && needs.linux.result == 'success' && needs.reuse_verified_platforms.result == 'skipped') || (inputs.windows_recovery_only && needs.linux.result == 'skipped' && needs.reuse_verified_platforms.result == 'success'))
     defaults:
       run:
         working-directory: source
@@ -557,6 +666,7 @@ jobs:
     - mac
     - linux
     - windows
+    - reuse_verified_platforms
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -600,7 +710,7 @@ jobs:
         path: source/sealed-output/candidate-approval/bundle.enc
         compression-level: 0
     environment: release-build
-    if: github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.diagnostic_only
+    if: always() && github.ref == 'refs/heads/main' && !inputs.preflight_only && !inputs.diagnostic_only && needs.freeze.result == 'success' && needs.windows.result == 'success' && ((!inputs.windows_recovery_only && needs.mac.result == 'success' && needs.linux.result == 'success' && needs.reuse_verified_platforms.result == 'skipped') || (inputs.windows_recovery_only && needs.mac.result == 'skipped' && needs.linux.result == 'skipped' && needs.reuse_verified_platforms.result == 'success'))
     defaults:
       run:
         working-directory: source
@@ -635,6 +745,11 @@ jobs:
         required: true
       diagnostic_native_patch:
         description: In diagnostic-only mode, verify the approved native acceptance repair snapshot
+        type: boolean
+        default: false
+        required: true
+      windows_recovery_only:
+        description: Recover native Windows from exact prior #25 staging and reuse only its three verified platform bundles
         type: boolean
         default: false
         required: true
