@@ -7,7 +7,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   freeze:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.windows_startup_diagnosis
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -530,6 +530,125 @@ jobs:
         compression-level: 0
         retention-days: 1
         if-no-files-found: error
+  windows_startup_diagnosis:
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis
+    runs-on: windows-2025
+    timeout-minutes: 35
+    environment: release-build
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: .
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      with:
+        node-version: '24'
+    - name: Verify diagnostic-only mode and exact prior sealed source
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "${{ inputs.preflight_only }}" = "false"
+        test "${{ inputs.diagnostic_only }}" = "false"
+        test "${{ inputs.diagnostic_linux_only }}" = "false"
+        test "${{ inputs.diagnostic_native_patch }}" = "false"
+        test "${{ inputs.channel_review_only }}" = "false"
+        test "${{ inputs.regenerate_only }}" = "false"
+        test "${{ inputs.windows_recovery_only }}" = "false"
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406" > prior.json
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406/artifacts" > artifacts.json
+        node -e 'const r=require("./prior.json"),a=require("./artifacts.json").artifacts;if(r.head_sha!=="c45423c07b46aa90760a1151bd3fce4db771799f"||r.status!=="completed"||r.event!=="workflow_dispatch"||r.head_branch!=="main"||r.path!==".github/workflows/desktop-candidate.yml")throw Error("Unexpected prior run");const expected={"windows-staging":[18017430403,"sha256:141b9f09d0a5072d07de062d049beab66a44910833072a7a407f3d386aa8372b",220047526],"release-lock":[18016072064,"sha256:0a2353fdab414a5a524e4e8e31d64ec39915713142c7f29a83711bea873fd6ea",30886]};for(const [name,[id,digest,size]] of Object.entries(expected)){const records=a.filter(x=>x.name===name&&!x.expired&&x.id===id&&x.digest===digest&&x.size_in_bytes===size);if(records.length!==1)throw Error("Unexpected diagnostic bundle identity")}console.log("Exact sealed diagnostic inputs verified")'
+    - name: Fetch only the approved private diagnostic branch
+      env:
+        NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+      run: node tools/fetch-source.mjs --windows-startup-diagnostic
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: windows-staging
+        path: source/incoming-bundles/products
+        github-token: ${{ github.token }}
+        run-id: 52209736406
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: release-lock
+        path: source/incoming-bundles/release-lock
+        github-token: ${{ github.token }}
+        run-id: 52209736406
+    - name: Authenticate exact sealed diagnostic inputs
+      working-directory: source
+      env:
+        NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+      run: |
+        node ../tools/sealed-bundle.mjs open "incoming-bundles/products/bundle.enc" "products"
+        if ($LASTEXITCODE -ne 0) { throw 'Authentication failed' }
+        node ../tools/sealed-bundle.mjs open "incoming-bundles/release-lock/bundle.enc" "release-lock"
+        if ($LASTEXITCODE -ne 0) { throw 'Authentication failed' }
+    - name: Isolated Windows startup diagnosis (not a release candidate)
+      id: windows_diagnostic
+      working-directory: source
+      run: |
+        $ErrorActionPreference = "Stop"
+        $script:stage = "archive checksum"
+        try {
+          & {
+            $ErrorActionPreference = "Stop"
+            $archive = 'products/Ninoid-win32-x64.7z'
+            if ((Get-FileHash $archive).Hash -ne ((Get-Content "$archive.sha256") -split ' ')[0]) { throw 'Checksum mismatch' }
+            $script:stage = "verify prior source and catalog"
+            $lockExpected = (Get-Content 'release-lock/SHA256SUMS' -Raw -Encoding UTF8).Split(' ')[0]
+            if ((Get-FileHash 'release-lock/plugins.lock.json').Hash -ne $lockExpected) { throw 'Catalog checksum mismatch' }
+            node -e 'const fs=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(fs.readFileSync("release-lock/SOURCE","utf8").trim()).digest("hex")!=="51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141")throw Error("Wrong diagnostic base")'
+            if ($LASTEXITCODE -ne 0) { throw 'Source lock mismatch' }
+            $script:stage = "native extraction"
+            $install = Join-Path $env:RUNNER_TEMP 'Ninoid install'
+            7z x $archive "-o$install"
+            if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+            $script:stage = "install exact temporary diagnostic instrumentation"
+            $runtimeFile = Join-Path $install 'Ninoid-win32-x64/resources/app/dist/runtime/packages/rpc/src/unary.ts'
+            node -e 'const fs=require("node:fs"),c=require("node:crypto"),cp=require("node:child_process");const hash=b=>c.createHash("sha256").update(b).digest("hex");const target=process.argv[1];if(!fs.lstatSync(target).isFile()||fs.lstatSync(target).isSymbolicLink()||hash(fs.readFileSync(target))!=="eecf3fec51de684b322101b6e9698a3d9e958f165b937a4d4deef71e07c357a5")throw Error("Installed source mismatch");const body=cp.execFileSync("git",["show","HEAD:packages/rpc/src/unary.ts"]);if(hash(body)!=="5d9c5451071c170d2641ee0aed296e8076badac5f09980b11eea6c3cfed5e077")throw Error("Diagnostic source mismatch");fs.writeFileSync(target,body);if(hash(fs.readFileSync(target))!==hash(body))throw Error("Diagnostic installation mismatch");console.log("Isolated diagnostic instrumentation verified; not a candidate")' $runtimeFile
+            if ($LASTEXITCODE -ne 0) { throw 'Diagnostic instrumentation failed' }
+            $script:stage = "package manager setup"
+            npm install -g pnpm@10.33.0
+            if ($LASTEXITCODE -ne 0) { throw 'Package manager setup failed' }
+            $script:stage = "prepare frozen native probe"
+            $harness = Join-Path $env:RUNNER_TEMP 'native-windows-probe'
+            node ../tools/prepare-native-windows-probe.mjs $harness
+            if ($LASTEXITCODE -ne 0) { throw 'Frozen probe preparation failed' }
+            pnpm --dir $harness install --frozen-lockfile --ignore-scripts
+            if ($LASTEXITCODE -ne 0) { throw 'Frozen probe dependency installation failed' }
+            $exe = Join-Path $install 'Ninoid-win32-x64/Ninoid.exe'
+            $probe = Join-Path $harness 'desktop-local-smoke.mjs'
+            $script:stage = "native desktop startup diagnostic"
+            node $probe $exe --timings --verbose
+            if ($LASTEXITCODE -ne 0) { throw 'Desktop diagnostic failed' }
+          } *> (Join-Path $env:RUNNER_TEMP "ninoid-private-step.log")
+          Write-Host "Private startup diagnostic passed (not release proof)."
+        } catch {
+          Write-Host "::error::Private Windows diagnostic stage failed: $script:stage"
+          exit 1
+        }
+    - name: Seal bounded diagnostic only
+      id: seal_windows_startup
+      if: always() && (steps.windows_diagnostic.outcome == 'success' || steps.windows_diagnostic.outcome == 'failure')
+      working-directory: source
+      run: node ../tools/seal-build-diagnostic.mjs "$env:RUNNER_TEMP/ninoid-private-step.log" "diagnostic-output/windows-startup/bundle.enc"
+    - name: Upload only encrypted diagnostic envelope
+      if: always() && steps.seal_windows_startup.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-windows-startup
+        path: source/diagnostic-output/windows-startup/bundle.enc
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
   windows:
     needs:
     - freeze
@@ -755,6 +874,12 @@ jobs:
         required: true
       windows_recovery_only:
         description: Recover native Windows from exact prior #25 staging and reuse only its three verified platform bundles
+        type: boolean
+        default: false
+        required: true
+
+      windows_startup_diagnosis:
+        description: Only diagnose the approved private Windows startup branch in the exact prior package; no release artifacts
         type: boolean
         default: false
         required: true
