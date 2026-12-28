@@ -19,6 +19,20 @@ function run(args) {
   if(p.error) throw p.error;
   return {ok:p.status===0,s};
 }
+// Preserve delivery strategy; remove only the duplicate on-demand entry proven by strict policy check.
+const desktopPolicyPath='distribution/presets/desktop-core.json';
+const policyBefore=readFileSync(desktopPolicyPath,'utf8');
+const policyData=JSON.parse(policyBefore);
+const duplicate='ninoid.plush-pattern';
+const index=policyData.onDemand.lastIndexOf(duplicate);
+if(policyData.onDemand.filter(x=>x===duplicate).length!==2||policyData.bundled.includes(duplicate)||policyData.preload.includes(duplicate))throw Error('Unexpected plush delivery policy');
+policyData.onDemand.splice(index,1);
+const matches=[...policyBefore.matchAll(/^    "ninoid\.plush-pattern",\r?\n/gm)];
+if(matches.length!==2)throw Error('Unexpected duplicate delivery policy formatting');
+const last=matches.at(-1);
+const policyAfter=policyBefore.slice(0,last.index)+policyBefore.slice(last.index+last[0].length);
+if(JSON.stringify(JSON.parse(policyAfter))!==JSON.stringify(policyData))throw Error('Policy change beyond duplicate on-demand entry');
+writeFileSync(desktopPolicyPath,policyAfter);
 const locked=JSON.parse(readFileSync('distribution/catalog/releases.lock.json','utf8')).releases;
 const manifests=new Map();
 for(const d of readdirSync('plugins',{withFileTypes:true})){
@@ -67,7 +81,7 @@ const check=run(['plugin:check']);if(!check.ok)throw Error('Generated source cat
 const policy=run(['desktop:plugins','check']);if(!policy.ok)throw Error('Desktop plugin distribution policy failed');
 const changes=git('diff','--name-only','-z','HEAD').split('\0').filter(Boolean);
 const untracked=git('ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean);
-const allowed=p=>['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
+const allowed=p=>p==='distribution/presets/desktop-core.json'||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
 const files=[];
 for(const path of [...new Set([...changes,...untracked])].sort()){
   if(!allowed(path))throw Error('Unexpected generated path: '+path);
