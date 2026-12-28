@@ -1,12 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 
 // The release controller does not contain or expose the product's Git history.
 const repository = 'buggyblues/ninoid';
 const clientId = 'Iv23lirqu8QZZklcljd1';
 const installationId = '197907455';
-const sha = process.env.NINOID_SOURCE_SHA || '';
+let sha = process.env.NINOID_SOURCE_SHA || '';
+const windowsDiagnostic = process.argv.includes('--windows-startup-diagnostic');
+const hash = value => createHash('sha256').update(value).digest('hex');
+if (windowsDiagnostic && (process.argv.includes('--main-only') || hash(sha) !== '51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141')) {console.error('Invalid isolated Windows diagnostic mode');process.exit(1);}
 const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 if (!/^[a-f0-9]{40}$/.test(sha) || !requestUrl || !requestToken || existsSync('source')) {
@@ -41,6 +45,12 @@ try {
   };
   quiet(['init','--quiet']);
   const auth={GIT_CONFIG_COUNT:'1',GIT_CONFIG_KEY_0:'http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0:'Authorization: basic '+Buffer.from('x-access-token:'+token).toString('base64')};
+  if(windowsDiagnostic){
+    stage = 'approved Windows diagnostic identity';
+    const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/windows-startup-diagnostic-20261228'],auth).split(/\s+/)[0];
+    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='44d72da6760fdfa4323e9989c0484c68bc24363d60750a364fda6933e5271ef2') throw Error('Diagnostic branch changed');
+    sha=actual;
+  }
   if(process.argv.includes('--main-only')){
     stage = 'approved main identity';
     const main=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/main'],auth).split(/\s+/)[0];
