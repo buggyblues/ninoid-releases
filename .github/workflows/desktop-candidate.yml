@@ -40,6 +40,12 @@ jobs:
         test "${{ inputs.diagnostic_only }}" = "false"
         test "${{ inputs.diagnostic_linux_only }}" = "false"
         test "${{ inputs.diagnostic_native_patch }}" = "false"
+        test "${{ inputs.channel_review_only }}" = "false"
+        test "${{ inputs.windows_recovery_only }}" = "false"
+        test "${{ inputs.windows_startup_diagnosis }}" = "false"
+        test "${{ inputs.windows_rebuild_diagnosis }}" = "false"
+        test "${{ inputs.windows_replay_rebuild }}" = "false"
+        test "${{ inputs.reconcile_only }}" = "false"
     - name: Guard unsigned channel review mode
       working-directory: .
       if: ${{ inputs.channel_review_only }}
@@ -68,6 +74,8 @@ jobs:
           node tools/fetch-source.mjs
         elif [[ "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only
+        elif [[ "${{ inputs.regenerate_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --main-only --approved-main-hash f14ddb6fb2bbc99b8bbd54ef3d3b7f919b3ad198357636537575edbd69f07033
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
         fi
@@ -75,18 +83,18 @@ jobs:
       id: regenerate_catalog
       if: ${{ inputs.regenerate_only }}
       env:
-        NINOID_REGEN_SOURCE_HASH: "04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787"
+        NINOID_REGEN_SOURCE_HASH: "f14ddb6fb2bbc99b8bbd54ef3d3b7f919b3ad198357636537575edbd69f07033"
       run: |
         set -euo pipefail
-        if ! npm install -g pnpm@10.33.0 > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL npm install -g pnpm@10.33.0 > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
           echo "::error::Package manager setup failed"
           exit 1
         fi
-        if ! pnpm install --frozen-lockfile > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pnpm install --frozen-lockfile > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
           echo "::error::Frozen dependencies failed"
           exit 1
         fi
-        if ! node ../tools/regenerate-catalog-review.mjs "diagnostic-output/catalog/bundle.enc" > "$RUNNER_TEMP/ninoid-regeneration-summary.log" 2>&1; then
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL node ../tools/regenerate-catalog-review.mjs "diagnostic-output/catalog/bundle.enc" > "$RUNNER_TEMP/ninoid-regeneration-summary.log" 2>&1; then
           echo "::error::Isolated catalog generation or verification failed"
           exit 1
         fi
