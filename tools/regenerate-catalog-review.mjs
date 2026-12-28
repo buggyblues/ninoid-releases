@@ -81,7 +81,7 @@ const check=run(['plugin:check']);if(!check.ok)throw Error('Generated source cat
 const policy=run(['desktop:plugins','check']);if(!policy.ok)throw Error('Desktop plugin distribution policy failed');
 const changes=git('diff','--name-only','-z','HEAD').split('\0').filter(Boolean);
 const untracked=git('ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean);
-const allowed=p=>/^packages\/i18n\/locales\/(en|ja|ko|zh-CN|zh-TW)\/(official-plugins|official-examples|workbench-views)\.json$/.test(p)||p==='distribution/presets/desktop-core.json'||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
+const allowed=p=>/^plugins\/[a-z0-9-]+\/package\.json$/.test(p)||/^packages\/i18n\/locales\/(en|ja|ko|zh-CN|zh-TW)\/(official-plugins|official-examples|workbench-views)\.json$/.test(p)||p==='distribution/presets/desktop-core.json'||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
 const files=[];
 const reviewedPaths=[...new Set([...changes,...untracked])].sort();
 const unexpected=reviewedPaths.filter(path=>!allowed(path));
@@ -96,6 +96,14 @@ for(const path of reviewedPaths){
     const old=JSON.parse(execFileSync('git',['show','HEAD:'+path],{encoding:'utf8'}));const actual=JSON.parse(bytes.toString('utf8'));
     const prior=old.version; old.version=actual.version;
     if(!bumped.has(old.id)||String(prior).replace(/\d+$/,n=>String(Number(n)+1))!==actual.version||JSON.stringify(old)!==JSON.stringify(actual))throw Error('Manifest changed beyond a required patch version');
+  }
+  if(/^plugins\/[a-z0-9-]+\/package\.json$/.test(path)){
+    if(!original)throw Error('Unexpected new workspace package');
+    const old=JSON.parse(execFileSync('git',['show','HEAD:'+path],{encoding:'utf8'}));
+    const actual=JSON.parse(bytes.toString('utf8'));
+    const plugin=JSON.parse(readFileSync(path.replace(/package\.json$/,'plugin.json'),'utf8'));
+    const prior=old.version;old.version=actual.version;
+    if(!old.ninoid?.workbench||!bumped.has(plugin.id)||actual.version!==plugin.version||String(prior).replace(/\d+$/,n=>String(Number(n)+1))!==actual.version||JSON.stringify(old)!==JSON.stringify(actual))throw Error('Workspace package changed beyond the required version');
   }
   files.push({path,original,sha256:digest(bytes),bytes:bytes.length,content:bytes.toString('base64')});
 }
