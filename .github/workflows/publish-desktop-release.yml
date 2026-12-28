@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       notes:
-        description: Approved English product release notes
+        description: SHA-256 of the exact approved English product release notes
         required: true
         type: string
       allow_unsigned_windows:
@@ -56,12 +56,27 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_NOTES: ${{ inputs.notes }}
+          APPROVED_NOTES_HASH: ${{ inputs.notes }}
+          RELEASE_NOTES: |-
+            ## Multi-platform beta refresh
+            Ninoid 0.1.45, December 28, 2026. This is a newer manual download with the same app version.
+            
+            ## Improvements
+            - Improved Windows startup and local project creation, including more reliable project database migration backups.
+            - Refreshed the plugin catalog, including updates to Bot, Harness, and Smart Table. Optional new plugins load on demand.
+            - Verified core desktop workflows on macOS (Apple Silicon and Intel), Windows x64, and Linux x64.
+            
+            ## Downloads
+            - macOS (Apple Silicon and Intel): signed and notarized DMG.
+            - Windows x64 (Unsigned): native acceptance-tested archive; Windows may display a security warning.
+            - Linux x64: native acceptance-tested portable archive.
+            
+            Choose the download for your operating system and architecture.
           ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
           PUBLIC_RELEASE_APPROVED: ${{ inputs.public_release_approved }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(e.RUN_ID!=="52255830771"||e.EXPECTED_MANIFEST!=="ee5dabff2cda0f9aaaa21256ecacbc5bed62a6c1120e62d9652fb3537953f1d3"||e.RELEASE_TAG!=="v0.1.45-beta.20261228"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
+          node -e 'const e=process.env;if(e.RUN_ID!=="52255830771"||e.EXPECTED_MANIFEST!=="ee5dabff2cda0f9aaaa21256ecacbc5bed62a6c1120e62d9652fb3537953f1d3"||e.RELEASE_TAG!=="v0.1.45-beta.20261228"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
       - name: Fetch exact approved private snapshot
         run: node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
       - name: Authenticate and reconcile approved candidate
@@ -72,7 +87,21 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_NOTES: ${{ inputs.notes }}
+          RELEASE_NOTES: |-
+            ## Multi-platform beta refresh
+            Ninoid 0.1.45, December 28, 2026. This is a newer manual download with the same app version.
+            
+            ## Improvements
+            - Improved Windows startup and local project creation, including more reliable project database migration backups.
+            - Refreshed the plugin catalog, including updates to Bot, Harness, and Smart Table. Optional new plugins load on demand.
+            - Verified core desktop workflows on macOS (Apple Silicon and Intel), Windows x64, and Linux x64.
+            
+            ## Downloads
+            - macOS (Apple Silicon and Intel): signed and notarized DMG.
+            - Windows x64 (Unsigned): native acceptance-tested archive; Windows may display a security warning.
+            - Linux x64: native acceptance-tested portable archive.
+            
+            Choose the download for your operating system and architecture.
           ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
         shell: bash
         run: |
