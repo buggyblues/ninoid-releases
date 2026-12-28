@@ -42,7 +42,7 @@ jobs:
     environment: desktop-publish
     permissions:
       actions: read
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -116,7 +116,8 @@ jobs:
       - name: Publish verified assets to the release repository
         working-directory: source
         env:
-          GH_TOKEN: ${{ github.token }}
+          PUBLISHER_CLIENT_ID: ${{ vars.NINOID_DESKTOP_PUBLISH_CLIENT_ID }}
+          PUBLISHER_INSTALLATION_ID: ${{ vars.NINOID_DESKTOP_PUBLISH_INSTALLATION_ID }}
           RELEASE_TAG: ${{ inputs.tag }}
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
-        run: bash tools/desktop-release/publish.sh
+        run: node ../tools/publish-desktop-release.mjs
