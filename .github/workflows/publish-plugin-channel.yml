@@ -1,0 +1,90 @@
+name: Publish plugin channel
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha256:
+        description: SHA-256 of the approved private main commit
+        required: true
+        type: string
+      channel_tag:
+        description: Exact approved immutable plugin channel tag
+        required: true
+        type: string
+      new_archives:
+        description: Approved number of newly uploaded archives
+        required: true
+        type: string
+      upload_bytes:
+        description: Approved total new ZIP bytes
+        required: true
+        type: string
+      publish_approved:
+        description: Publish this exact verified channel (otherwise preflight only)
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: ninoid-plugin-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: plugin-publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Guard approved source and channel
+        env:
+          APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
+          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+          EXPECTED_CHANNEL_TAG: ${{ inputs.channel_tag }}
+          EXPECTED_NEW_ARCHIVES: ${{ inputs.new_archives }}
+          EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
+        run: |
+          set -euo pipefail
+          node -e 'const {createHash}=require("node:crypto");const e=process.env;if(!/^[a-f0-9]{40}$/.test(e.NINOID_SOURCE_SHA)||! /^[a-f0-9]{64}$/.test(e.APPROVED_SOURCE_HASH)||createHash("sha256").update(e.NINOID_SOURCE_SHA).digest("hex")!==e.APPROVED_SOURCE_HASH||!/^(?:v[0-9]+\.[0-9]+\.[0-9]+(?:-r[0-9]+)?|plugins-[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{16})$/.test(e.EXPECTED_CHANNEL_TAG)||! /^(0|[1-9][0-9]{0,3})$/.test(e.EXPECTED_NEW_ARCHIVES)||! /^(0|[1-9][0-9]{0,11})$/.test(e.EXPECTED_UPLOAD_BYTES))throw Error("Invalid or unapproved freeze");console.log("Exact approved freeze guard passed")'
+      - name: Fetch exact approved private main without history
+        env:
+          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+        run: node tools/fetch-source.mjs --main-only
+      - name: Build and strictly verify plugins without publishing credentials
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          private_stage() {
+            local label="$1"
+            shift
+            if ! env -u GH_TOKEN -u GITHUB_TOKEN -u NINOID_PLUGIN_SIGNING_KEY -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL "$@" > "$RUNNER_TEMP/plugin-build-private.log" 2>&1; then
+              echo "::error::Private plugin stage failed: $label"
+              rm -f "$RUNNER_TEMP/plugin-build-private.log"
+              return 1
+            fi
+            rm -f "$RUNNER_TEMP/plugin-build-private.log"
+            echo "Verified: $label"
+          }
+          private_stage "Package manager" npm install -g pnpm@10.33.0
+          private_stage "Frozen dependencies" pnpm install --frozen-lockfile
+          private_stage "Source plugin lock" pnpm plugin:check
+          private_stage "Plugin archive build" pnpm plugin:artifacts --build-cache
+          private_stage "Desktop distribution policy and archives" pnpm desktop:plugins check
+      - name: Verify scoped identity, exact plan, and existing signing key; publish if approved
+        working-directory: source
+        env:
+          PUBLISHER_CLIENT_ID: ${{ vars.NINOID_PLUGIN_PUBLISH_CLIENT_ID }}
+          PUBLISHER_INSTALLATION_ID: ${{ vars.NINOID_PLUGIN_PUBLISH_INSTALLATION_ID }}
+          NINOID_PLUGIN_SIGNING_KEY: ${{ secrets.NINOID_PLUGIN_SIGNING_KEY }}
+          EXPECTED_CHANNEL_TAG: ${{ inputs.channel_tag }}
+          EXPECTED_NEW_ARCHIVES: ${{ inputs.new_archives }}
+          EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
+          PUBLISH_APPROVED: ${{ inputs.publish_approved }}
+        run: node ../tools/publish-plugin-channel.mjs
