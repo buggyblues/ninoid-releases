@@ -14,18 +14,14 @@ for name in candidate-mac-arm64 candidate-mac-x64 candidate-win32-x64 candidate-
   node ../tools/sealed-bundle.mjs open "incoming-bundles/$name/bundle.enc" "candidate/$name"
 done
 node ../tools/sealed-bundle.mjs open incoming-bundles/candidate-approval/bundle.enc expected
-node tools/desktop-release/manifest.mjs candidate approval --require-ready
+[[ "${ALLOW_UNSIGNED_WINDOWS:-false}" == "true" || "${ALLOW_UNSIGNED_WINDOWS:-false}" == "false" ]]
+if [[ "${ALLOW_UNSIGNED_WINDOWS:-false}" == "true" ]]; then
+  node tools/desktop-release/manifest.mjs candidate approval
+else
+  node tools/desktop-release/manifest.mjs candidate approval --require-ready
+fi
 printf '%s  approval/manifest.json\n' "$EXPECTED_MANIFEST" | sha256sum -c -
 cmp expected/manifest.json approval/manifest.json
 cmp expected/SHA256SUMS approval/SHA256SUMS
-node --input-type=module -e '
-import fs from "node:fs";
-const m=JSON.parse(fs.readFileSync("approval/manifest.json","utf8"));
-if(m.source!==process.env.EXPECTED_SOURCE || !(process.env.RELEASE_TAG==="v"+m.version || process.env.RELEASE_TAG.startsWith("v"+m.version+"-"))) throw Error("Tag or source does not match the approved manifest");
-for(const a of m.assets) fs.copyFileSync("candidate/"+a.folder+"/"+a.asset,"delivery/"+a.asset,fs.constants.COPYFILE_EXCL);
-const notes=process.env.RELEASE_NOTES.trim();
-if(!notes || /[\u3400-\u9fff]/u.test(notes) || !/^## /m.test(notes)) throw Error("English product release notes with section headings are required");
-fs.writeFileSync("release-notes.md",notes+"\n",{flag:"wx"});
-'
-cp approval/SHA256SUMS delivery/SHA256SUMS
+node ../tools/assemble-approved-delivery.mjs
 (cd delivery && sha256sum -c SHA256SUMS)
