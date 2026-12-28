@@ -26,6 +26,16 @@ jobs:
         test "${{ inputs.diagnostic_only }}" = "false"
         test "${{ inputs.diagnostic_linux_only }}" = "false"
         test "${{ inputs.diagnostic_native_patch }}" = "false"
+    - name: Guard unsigned channel review mode
+      working-directory: .
+      if: ${{ inputs.channel_review_only }}
+      run: |
+        set -euo pipefail
+        test "${{ inputs.preflight_only }}" = "true"
+        test "${{ inputs.regenerate_only }}" = "false"
+        test "${{ inputs.diagnostic_only }}" = "false"
+        test "${{ inputs.diagnostic_linux_only }}" = "false"
+        test "${{ inputs.diagnostic_native_patch }}" = "false"
     - name: Fetch approved private source snapshot
       working-directory: .
       env:
@@ -89,9 +99,54 @@ jobs:
         compression-level: 0
         retention-days: 1
         if-no-files-found: error
+    - name: Prepare unsigned frozen plugin channel review
+      id: prepare_channel_review
+      if: ${{ inputs.channel_review_only }}
+      env:
+        NINOID_CHANNEL_SOURCE_HASH: "51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141"
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        if bash -euo pipefail > "$RUNNER_TEMP/ninoid-channel-review.log" 2>&1 <<'PRIVATE_STAGE'
+        env -u GH_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL npm install -g pnpm@10.33.0
+        env -u GH_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pnpm install --frozen-lockfile
+        env -u GH_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pnpm plugin:check
+        env -u GH_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pnpm plugin:artifacts --build-cache
+        env -u GH_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pnpm desktop:plugins check
+        cp ../tools/prepare-plugin-channel-review.mjs tools/desktop-plugins/dot-channel-review.mjs
+        node tools/desktop-plugins/dot-channel-review.mjs "diagnostic-output/channel/bundle.enc"
+        PRIVATE_STAGE
+        then
+          grep -E '^Verified channel review: [0-9]+ archives; [0-9]+ new; [0-9]+ bytes; tag [a-z0-9.-]+$' "$RUNNER_TEMP/ninoid-channel-review.log"
+        else
+          echo "::error::Frozen unsigned channel preparation failed"
+          exit 1
+        fi
+    - name: Upload only encrypted unsigned channel review
+      if: ${{ inputs.channel_review_only && steps.prepare_channel_review.outcome == 'success' }}
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: plugin-channel-review
+        path: source/diagnostic-output/channel/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+    - name: Seal bounded channel review failure
+      id: seal_channel_review_failure
+      if: failure() && inputs.channel_review_only && steps.prepare_channel_review.outcome == 'failure'
+      run: node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-channel-review.log" "diagnostic-output/channel-error/bundle.enc"
+    - name: Upload only encrypted channel review failure
+      if: failure() && steps.seal_channel_review_failure.outcome == 'success'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: diagnostic-channel-review
+        path: source/diagnostic-output/channel-error/bundle.enc
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
     - name: Validate frozen source and signed plugin channel
       id: freeze_validate
-      if: ${{ !inputs.regenerate_only }}
+      if: ${{ !inputs.regenerate_only && !inputs.channel_review_only }}
       run: |
         set -euo pipefail
         private_stage() {
@@ -128,12 +183,12 @@ jobs:
         retention-days: 1
         if-no-files-found: error
     - name: Seal candidate data before artifact upload
-      if: ${{ !inputs.regenerate_only }}
+      if: ${{ !inputs.regenerate_only && !inputs.channel_review_only }}
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
       run: node ../tools/sealed-bundle.mjs seal "release-lock" "sealed-output/release-lock/bundle.enc"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-      if: ${{ !inputs.regenerate_only }}
+      if: ${{ !inputs.regenerate_only && !inputs.channel_review_only }}
       with:
         name: release-lock
         path: source/sealed-output/release-lock/bundle.enc
@@ -565,6 +620,11 @@ jobs:
         required: true
       diagnostic_linux_only:
         description: In diagnostic-only mode, test only Linux
+        type: boolean
+        default: false
+        required: true
+      channel_review_only:
+        description: Prepare an unsigned exact frozen plugin catalog and encrypted archives, without publication
         type: boolean
         default: false
         required: true
