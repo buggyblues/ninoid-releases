@@ -7,7 +7,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   freeze:
-    if: github.ref == 'refs/heads/main' && !inputs.windows_startup_diagnosis && !inputs.windows_rebuild_diagnosis
+    if: github.ref == 'refs/heads/main' && !inputs.windows_startup_diagnosis && !inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -643,14 +643,14 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/diagnostic-windows-rebuilt-staging/bundle.enc
     environment: release-build
-    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && inputs.windows_rebuild_diagnosis
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild
     defaults:
       run:
         working-directory: source
         shell: bash
   windows_startup_diagnosis:
     needs: windows_diagnostic_build
-    if: always() && github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && ((inputs.windows_rebuild_diagnosis && needs.windows_diagnostic_build.result == 'success') || (!inputs.windows_rebuild_diagnosis && needs.windows_diagnostic_build.result == 'skipped'))
+    if: always() && github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && !(inputs.windows_rebuild_diagnosis && inputs.windows_replay_rebuild) && ((inputs.windows_rebuild_diagnosis && needs.windows_diagnostic_build.result == 'success') || (!inputs.windows_rebuild_diagnosis && needs.windows_diagnostic_build.result == 'skipped'))
     runs-on: windows-2025
     timeout-minutes: 35
     environment: release-build
@@ -685,12 +685,18 @@ jobs:
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406" > prior.json
         gh api "repos/$GITHUB_REPOSITORY/actions/runs/52209736406/artifacts" > artifacts.json
         node -e 'const r=require("./prior.json"),a=require("./artifacts.json").artifacts;if(r.head_sha!=="c45423c07b46aa90760a1151bd3fce4db771799f"||r.status!=="completed"||r.event!=="workflow_dispatch"||r.head_branch!=="main"||r.path!==".github/workflows/desktop-candidate.yml")throw Error("Unexpected prior run");const expected={"windows-staging":[18017430403,"sha256:141b9f09d0a5072d07de062d049beab66a44910833072a7a407f3d386aa8372b",220047526],"release-lock":[18016072064,"sha256:0a2353fdab414a5a524e4e8e31d64ec39915713142c7f29a83711bea873fd6ea",30886]};for(const [name,[id,digest,size]] of Object.entries(expected)){const records=a.filter(x=>x.name===name&&!x.expired&&x.id===id&&x.digest===digest&&x.size_in_bytes===size);if(records.length!==1)throw Error("Unexpected diagnostic bundle identity")}console.log("Exact sealed diagnostic inputs verified")'
+        if [[ "${{ inputs.windows_replay_rebuild }}" == true ]]; then
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52224034468" > rebuilt.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52224034468/jobs" > rebuilt-jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52224034468/artifacts" > rebuilt-artifacts.json
+          node -e 'const r=require("./rebuilt.json"),j=require("./rebuilt-jobs.json").jobs,a=require("./rebuilt-artifacts.json").artifacts;if(r.head_sha!=="7937c0474921a232f0d14084f24f8ca45ffa0371"||r.event!=="workflow_dispatch"||r.head_branch!=="main"||r.status!=="completed"||r.path!==".github/workflows/desktop-candidate.yml"||j.filter(x=>x.name==="windows_diagnostic_build"&&x.conclusion==="success").length!==1||a.filter(x=>x.name==="diagnostic-windows-rebuilt-staging"&&!x.expired&&x.id===18021018643&&x.size_in_bytes===220047526&&x.digest==="sha256:8ae92e4be7608b6615f44e0a14e7a8144e21c1dffe5efc826955f1b41658dfd3").length!==1)throw Error("Unexpected rebuilt diagnostic identity");console.log("Exact previously rebuilt diagnostic verified")'
+        fi
     - name: Fetch only the approved private diagnostic branch
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
       run: node tools/fetch-source.mjs --windows-startup-diagnostic
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-      if: ${{ !inputs.windows_rebuild_diagnosis }}
+      if: ${{ !inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild }}
       with:
         name: windows-staging
         path: source/incoming-bundles/products
@@ -701,6 +707,13 @@ jobs:
       with:
         name: diagnostic-windows-rebuilt-staging
         path: source/incoming-bundles/products
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      if: ${{ inputs.windows_replay_rebuild }}
+      with:
+        name: diagnostic-windows-rebuilt-staging
+        path: source/incoming-bundles/products
+        github-token: ${{ github.token }}
+        run-id: 52224034468
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: release-lock
@@ -736,10 +749,10 @@ jobs:
             $install = Join-Path $env:RUNNER_TEMP 'Ninoid install'
             7z x $archive "-o$install"
             if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-            if ("${{ inputs.windows_rebuild_diagnosis }}" -eq "true") {
+            if ("${{ inputs.windows_rebuild_diagnosis }}" -eq "true" -or "${{ inputs.windows_replay_rebuild }}" -eq "true") {
               $script:stage = "verify rebuilt resolver and bundled diagnostic marker"
               $dist = Join-Path $install 'Ninoid-win32-x64/resources/app/dist'
-              node -e 'const fs=require("node:fs"),p=require("node:path"),c=require("node:crypto");const d=p.resolve(process.argv[1]),g=p.join(d,"runtime/packages/project-host/src/runtime/plugin-host/guest-worker.mjs"),r=p.join(d,"windows-links.cjs"),w=p.join(d,"runtime/apps/cli/src/desktop-worker.mjs");if(c.createHash("sha256").update(fs.readFileSync(g)).digest("hex")!=="740fafe23a101d654aa735009b5eb3e06b239e601e158d33122ec8b894b0e979"||!fs.lstatSync(r).isFile()||!fs.readFileSync(w,"utf8").includes("Windows local request diagnostic"))throw Error("Diagnostic bundle missing approved repair");console.log("Fresh Windows resolver and bundled request diagnostic verified")' $dist
+              node -e 'const fs=require("node:fs"),p=require("node:path"),c=require("node:crypto");const d=p.resolve(process.argv[1]),g=p.join(d,"runtime/packages/project-host/src/runtime/plugin-host/guest-worker.mjs"),r=p.join(d,"windows-links.cjs"),w=p.join(d,"runtime/apps/cli/src/desktop-worker.mjs");if(c.createHash("sha256").update(fs.readFileSync(g)).digest("hex")!=="740fafe23a101d654aa735009b5eb3e06b239e601e158d33122ec8b894b0e979"||!fs.lstatSync(r).isFile())throw Error("Diagnostic bundle missing approved repair");const handler=p.join(d,"runtime/packages/project-host/src/http/problem-handler.ts");if(fs.existsSync(w)){if(!fs.readFileSync(w,"utf8").includes("Windows local request diagnostic"))throw Error("Bundled diagnostic marker missing");console.log("Fresh Windows resolver and bundled request diagnostic verified")}else{if(!fs.lstatSync(handler).isFile()||c.createHash("sha256").update(fs.readFileSync(handler)).digest("hex")!=="32244cfc952c11ba10ad2925953e34808b1d397da41ca0b0f60675e6793b94f1"||!fs.readFileSync(handler,"utf8").includes("Windows local request diagnostic"))throw Error("Source diagnostic identity mismatch");console.log("Fresh Windows resolver and exact unbundled request diagnostic verified")}' $dist
               if ($LASTEXITCODE -ne 0) { throw 'Rebuilt snapshot validation failed' }
             } else {
               $script:stage = "verify and install isolated guest resolver repair"
@@ -1021,6 +1034,12 @@ jobs:
 
       windows_rebuild_diagnosis:
         description: Rebuild the approved Windows diagnostic branch only, requiring windows_startup_diagnosis; no release artifacts
+        type: boolean
+        default: false
+        required: true
+
+      windows_replay_rebuild:
+        description: Replay the exact prior rebuilt Windows diagnostic, requiring windows_startup_diagnosis; no new build or release
         type: boolean
         default: false
         required: true
