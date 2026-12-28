@@ -66,10 +66,10 @@ jobs:
           fi
           node -e 'const {createHash}=require("node:crypto");if(createHash("sha256").update(process.env.NINOID_SOURCE_SHA||"").digest("hex")!==process.env.NINOID_DIAGNOSTIC_SOURCE_HASH) {console.error("Diagnostic snapshot not approved");process.exit(1)}'
           node tools/fetch-source.mjs
-        elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
-        else
+        elif [[ "${{ inputs.windows_recovery_only }}" == "true" || "${{ inputs.regenerate_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only
+        else
+          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
         fi
     - name: Prepare isolated generated catalog review
       id: regenerate_catalog
@@ -236,7 +236,13 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_native_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
-      run: node tools/fetch-source.mjs
+      run: |
+        set -euo pipefail
+        if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs
+        else
+          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
+        fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: release-lock
@@ -355,7 +361,13 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ inputs.diagnostic_only && inputs.diagnostic_native_patch && secrets.NINOID_MAC_DIAGNOSTIC_SOURCE_SHA || secrets.NINOID_SOURCE_SHA }}
-      run: node tools/fetch-source.mjs
+      run: |
+        set -euo pipefail
+        if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs
+        else
+          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
+        fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         name: release-lock
@@ -814,7 +826,13 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-      run: node tools/fetch-source.mjs
+      run: |
+        set -euo pipefail
+        if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs
+        else
+          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
+        fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: ${{ !inputs.windows_recovery_only }}
       with:
@@ -947,7 +965,13 @@ jobs:
       working-directory: .
       env:
         NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-      run: node tools/fetch-source.mjs
+      run: |
+        set -euo pipefail
+        if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs
+        else
+          node tools/fetch-source.mjs --main-only --approved-main-hash f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5
+        fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
         pattern: candidate-*
