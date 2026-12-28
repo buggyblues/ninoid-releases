@@ -15,7 +15,12 @@ const env={...process.env,ACTIONS_ID_TOKEN_REQUEST_TOKEN:'',ACTIONS_ID_TOKEN_REQ
 const apiRoot='repos/'+pluginRepository;
 const api=(path,...args)=>JSON.parse(execFileSync('gh',['api','--hostname','github.com',apiRoot+path,...args],{env,encoding:'utf8',maxBuffer:16*1024*1024}));
 const repo=api('');
-if(repo.full_name!==pluginRepository||repo.visibility!=='public'||repo.archived||!api('/immutable-releases').enabled)throw Error('Expected immutable public plugin repository');
+// The unsigned review runs with a cross-repository read-only token. The
+// repository immutability setting requires administrative read permission and
+// must be checked separately by the authorized publisher immediately before
+// creating/publishing a draft. Every existing public release must still be
+// immutable and every historical catalog and reused archive verified below.
+if(repo.full_name!==pluginRepository||repo.visibility!=='public'||repo.archived)throw Error('Expected public plugin repository');
 const releases=api('/releases?per_page=100','--paginate','--slurp').flat();
 const records=[],drafts=releases.filter(r=>r.draft);
 for(const r of releases.filter(r=>!r.draft)){
