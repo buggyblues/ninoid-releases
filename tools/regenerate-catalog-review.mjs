@@ -19,12 +19,12 @@ function run(args) {
   if(p.error) throw p.error;
   return {ok:p.status===0,s};
 }
-// Review only: preserve every existing delivery category; propose on-demand for the exact six new optional plugins.
+// Review only: preserve every existing delivery category; restore the one previously approved on-demand optional plugin in the isolated review.
 const desktopPolicyPath='distribution/presets/desktop-core.json';
 const policyBefore=readFileSync(desktopPolicyPath,'utf8');
 const policyData=JSON.parse(policyBefore);
 const locked=JSON.parse(readFileSync('distribution/catalog/releases.lock.json','utf8')).releases;
-const expectedNew=['ninoid.atelier','ninoid.douyin','ninoid.ppt','ninoid.tiktok','ninoid.wechat-channels','ninoid.x'];
+const expectedNew=['ninoid.plush-pattern'];
 const strategies=[...policyData.bundled,...policyData.preload,...policyData.onDemand];
 const lockedIds=locked.map(p=>p.id);
 const missing=lockedIds.filter(id=>!strategies.includes(id)).sort();
