@@ -33,9 +33,9 @@ try {
   const jwt=(await jr.json()).value;
   if(typeof jwt!=='string'||jwt.split('.').length!==3)throw Error('No assertion');
   const c=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url').toString('utf8'));
-  const expected={sub:'repo:'+repo+':environment:desktop-publish',repository:repo,ref:'refs/heads/main',workflow_ref:repo+'/.github/workflows/publish-desktop-release.yml@refs/heads/main',event_name:'workflow_dispatch',aud:audience,environment:'desktop-publish',environment_node_id:'EN_kwDOWjnVKM8AAAAHhUB0-A'};
-  if(Object.entries(expected).some(([k,v])=>c[k]!==v)) {
-    console.error('OIDC claim match:',JSON.stringify(Object.fromEntries(Object.entries(expected).map(([k,v])=>[k,c[k]===v]))));throw Error('Unexpected assertion scope');
+  const expected={iss:'https://token.actions.githubusercontent.com',repository:repo,repository_id:'1513739560',repository_owner_id:'215831023',ref:'refs/heads/main',workflow_ref:repo+'/.github/workflows/publish-desktop-release.yml@refs/heads/main',event_name:'workflow_dispatch',aud:audience,environment:'desktop-publish',environment_node_id:'EN_kwDOWjnVKM8AAAAHhUB0-A'};
+  if(Object.entries(expected).some(([k,v])=>String(c[k])!==v)) {
+    console.error('OIDC claim match:',JSON.stringify(Object.fromEntries(Object.entries(expected).map(([k,v])=>[k,String(c[k])===v]))));throw Error('Unexpected assertion scope');
   }
   stage='Scoped publisher installation exchange';
   const r=await fetch(api+'/app/installations/'+e.PUBLISHER_INSTALLATION_ID+'/access_tokens?client_id='+encodeURIComponent(e.PUBLISHER_CLIENT_ID),{method:'POST',headers:{...requestHeaders(jwt),'Content-Type':'application/json'},body:JSON.stringify({repositories:['ninoid-releases'],permissions:{contents:'write',administration:'read'}})});
