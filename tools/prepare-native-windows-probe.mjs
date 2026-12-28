@@ -32,5 +32,41 @@ const minimal="lockfileVersion: '9.0'\n\nsettings:\n  autoInstallPeers: true\n  
 mkdirSync(target,{recursive:false,mode:0o700});
 writeFileSync(join(target,'package.json'),JSON.stringify({name:'ninoid-native-probe',private:true,packageManager:pkg.packageManager,devDependencies:{'@playwright/test':version}},null,2)+'\n',{flag:'wx'});
 writeFileSync(join(target,'pnpm-lock.yaml'),minimal,{flag:'wx'});
-copyFileSync(join(root,'tools','desktop-local-smoke.mjs'),join(target,'desktop-local-smoke.mjs'));
-console.log('Isolated acceptance probe: three exact, integrity-pinned JavaScript packages; original smoke script copied unchanged.');
+// Windows GUI processes may not print the ephemeral DevTools endpoint to a
+// pipe. Keep the same packaged executable, timeouts and assertions, and
+// recover only the endpoint published in this isolated profile.
+let probe=readFileSync(join(root,'tools','desktop-local-smoke.mjs'),'utf8').replace(/\r\n/g,'\n');
+function replaceOnce(from,to){
+ if(probe.split(from).length!==2)throw Error('Unexpected native probe anchor');
+ probe=probe.replace(from,to);
+}
+replaceOnce("  const started = Date.now();\n  const child = spawn(",`  const started = Date.now();
+  const win=process.platform==='win32';
+  const portFile=join(root,'profile','DevToolsActivePort');
+  const winEnv=win?{
+    APPDATA:join(root,'AppData','Roaming'),
+    LOCALAPPDATA:join(root,'AppData','Local'),
+    TEMP:join(root,'Temp'), TMP:join(root,'Temp')
+  }:{};
+  if(win){
+    rmSync(portFile,{force:true});
+    for(const dir of new Set(Object.values(winEnv)))mkdirSync(dir,{recursive:true,mode:0o700});
+  }
+  const child = spawn(`);
+replaceOnce("      '--remote-debugging-port=0',","      '--remote-debugging-port=0',\n      ...(win?['--enable-logging=stderr']:[]),");
+replaceOnce("        USERPROFILE: root,","        USERPROFILE: root,\n        ...winEnv,\n        ...Object.fromEntries((win?['WINDIR','SystemDrive','COMSPEC']:[]).filter(k=>process.env[k]).map(k=>[k,process.env[k]])),");
+replaceOnce("  let browser;\n  // The local library",`  let browser;
+  const portPoll=win?setInterval(()=>{
+    if(child.exitCode!==null||child.signalCode!==null)return;
+    try{
+      const [port,path]=readFileSync(portFile,'utf8').trim().split(/\\r?\\n/);
+      if(!/^\\d{1,5}$/.test(port)||Number(port)<1||Number(port)>65535||!/^\\/devtools\\/browser\\/[a-f0-9-]+$/.test(path||''))return;
+      ready.resolve('ws://127.0.0.1:'+port+path);
+      console.log('Windows debugger endpoint read from fresh isolated profile.');
+      clearInterval(portPoll);
+    }catch{/* Not created yet, or incomplete write. */}
+  },100):undefined;
+  // The local library`);
+replaceOnce("    clearTimeout(timer);\n    await browser?.close();","    clearTimeout(timer);\n    clearInterval(portPoll);\n    await browser?.close();");
+writeFileSync(join(target,'desktop-local-smoke.mjs'),probe,{flag:'wx'});
+console.log('Isolated acceptance probe: three exact integrity-pinned packages; Windows loopback readiness adapter, all original assertions preserved.');
