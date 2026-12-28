@@ -600,15 +600,20 @@ jobs:
             $script:stage = 'package manager setup'
             npm install -g pnpm@10.33.0
             if ($LASTEXITCODE -ne 0) { throw 'Package manager setup failed' }
-            $script:stage = 'install frozen dependencies'
-            pnpm install --frozen-lockfile
-            if ($LASTEXITCODE -ne 0) { throw 'Frozen dependency installation failed' }
+            $script:stage = 'prepare isolated frozen native probe'
+            $harness = Join-Path $env:RUNNER_TEMP 'native-windows-probe'
+            node ../tools/prepare-native-windows-probe.mjs $harness
+            if ($LASTEXITCODE -ne 0) { throw 'Frozen probe preparation failed' }
+            $script:stage = 'install frozen probe dependencies'
+            pnpm --dir $harness install --frozen-lockfile --ignore-scripts
+            if ($LASTEXITCODE -ne 0) { throw 'Frozen probe dependency installation failed' }
             $exe = Join-Path $install 'Ninoid-win32-x64/Ninoid.exe'
+            $probe = Join-Path $harness 'desktop-local-smoke.mjs'
             $script:stage = 'native desktop P0'
-            node tools/desktop-local-smoke.mjs $exe --timings
+            node $probe $exe --timings
             if ($LASTEXITCODE -ne 0) { throw 'Desktop P0 failed' }
             $script:stage = 'native plugin P0'
-            node tools/desktop-local-smoke.mjs $exe --plugins
+            node $probe $exe --plugins
             if ($LASTEXITCODE -ne 0) { throw 'Plugin verification failed' }
             $script:stage = 'native signature status and receipt'
             $status = (Get-AuthenticodeSignature $exe).Status
