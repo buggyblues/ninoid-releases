@@ -48,7 +48,7 @@ try {
   if(windowsDiagnostic){
     stage = 'approved Windows diagnostic identity';
     const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/windows-startup-diagnostic-20261228'],auth).split(/\s+/)[0];
-    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='bf518cf4f70a855ed68cdcaf426a4b1e9fbea8fa8002fb988e04f4b30344d071') throw Error('Diagnostic branch changed');
+    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='cd5f45c410f839772beabfd110e8977036bba9d7c1044afc88277f710db85d0d') throw Error('Diagnostic branch changed');
     sha=actual;
   }
   if(process.argv.includes('--main-only')){
