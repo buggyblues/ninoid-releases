@@ -30,11 +30,13 @@ concurrency:
   group: ninoid-plugin-publication
   cancel-in-progress: false
 jobs:
-  publish:
+  prepare:
     if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
-    environment: plugin-publish
+    environment: release-build
+    outputs:
+      bundle_sha256: ${{ steps.seal.outputs.bundle_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,12 +79,69 @@ jobs:
           private_stage "Source plugin lock" pnpm plugin:check
           private_stage "Plugin archive build" pnpm plugin:artifacts --build-cache
           private_stage "Desktop distribution policy and archives" pnpm desktop:plugins check
-      - name: Verify scoped identity, exact plan, and existing signing key; publish if approved
+      - name: Prepare encrypted exact reviewed channel (read only)
+        id: seal
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NINOID_CHANNEL_SOURCE_HASH: ${{ inputs.source_sha256 }}
+          NINOID_CHANNEL_REVIEW_PUBLIC_KEY_FILE: ${{ github.workspace }}/tools/plugin-staging-public.pem
+          EXPECTED_CHANNEL_TAG: ${{ inputs.channel_tag }}
+          EXPECTED_NEW_ARCHIVES: ${{ inputs.new_archives }}
+          EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp ../tools/prepare-plugin-channel-review.mjs tools/desktop-plugins/dot-channel-review.mjs
+          if ! env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL node tools/desktop-plugins/dot-channel-review.mjs "$RUNNER_TEMP/plugin-stage/bundle.enc" > "$RUNNER_TEMP/plugin-review-private.log" 2>&1; then
+            echo "::error::Official plugin review failed"
+            rm -f "$RUNNER_TEMP/plugin-review-private.log"
+            exit 1
+          fi
+          grep -E '^Verified channel review: [0-9]+ archives; [0-9]+ new; [0-9]+ bytes; tag [a-z0-9.-]+$' "$RUNNER_TEMP/plugin-review-private.log"
+          rm -f "$RUNNER_TEMP/plugin-review-private.log"
+          printf 'bundle_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/plugin-stage/bundle.enc" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: plugin-publish-stage
+          path: ${{ runner.temp }}/plugin-stage/bundle.enc
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    needs: prepare
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_approved
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: plugin-publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: plugin-publish-stage
+          path: ${{ runner.temp }}/plugin-stage
+      - name: Fetch exact approved private source for official verification routines only
+        env:
+          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+          APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
+        run: |
+          set -euo pipefail
+          node -e 'const e=process.env;if(!/^[a-f0-9]{40}$/.test(e.NINOID_SOURCE_SHA)||require("node:crypto").createHash("sha256").update(e.NINOID_SOURCE_SHA).digest("hex")!==e.APPROVED_SOURCE_HASH)throw Error("Freeze mismatch")'
+          node tools/fetch-source.mjs --main-only
+      - name: Authenticate reviewed artifact and publish on fresh runner
         working-directory: source
         env:
           PUBLISHER_CLIENT_ID: ${{ vars.NINOID_PLUGIN_PUBLISH_CLIENT_ID }}
           PUBLISHER_INSTALLATION_ID: ${{ vars.NINOID_PLUGIN_PUBLISH_INSTALLATION_ID }}
           NINOID_PLUGIN_SIGNING_KEY: ${{ secrets.NINOID_PLUGIN_SIGNING_KEY }}
+          NINOID_PLUGIN_STAGING_KEY: ${{ secrets.NINOID_PLUGIN_STAGING_KEY }}
+          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+          EXPECTED_BUNDLE_HASH: ${{ needs.prepare.outputs.bundle_sha256 }}
+          BUNDLE_FILE: ${{ runner.temp }}/plugin-stage/bundle.enc
           EXPECTED_CHANNEL_TAG: ${{ inputs.channel_tag }}
           EXPECTED_NEW_ARCHIVES: ${{ inputs.new_archives }}
           EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
