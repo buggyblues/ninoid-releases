@@ -81,9 +81,12 @@ const check=run(['plugin:check']);if(!check.ok)throw Error('Generated source cat
 const policy=run(['desktop:plugins','check']);if(!policy.ok)throw Error('Desktop plugin distribution policy failed');
 const changes=git('diff','--name-only','-z','HEAD').split('\0').filter(Boolean);
 const untracked=git('ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean);
-const allowed=p=>p==='distribution/presets/desktop-core.json'||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
+const allowed=p=>/^packages\/i18n\/locales\/(en|ja|ko|zh-CN|zh-TW)\/(official-plugins|official-examples|workbench-views)\.json$/.test(p)||p==='distribution/presets/desktop-core.json'||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
 const files=[];
-for(const path of [...new Set([...changes,...untracked])].sort()){
+const reviewedPaths=[...new Set([...changes,...untracked])].sort();
+const unexpected=reviewedPaths.filter(path=>!allowed(path));
+if(unexpected.length)throw Error('Unexpected generated paths: '+unexpected.join(', '));
+for(const path of reviewedPaths){
   if(!allowed(path))throw Error('Unexpected generated path: '+path);
   const stat=lstatSync(path);if(!stat.isFile()||stat.isSymbolicLink())throw Error('Unsafe generated file');
   const bytes=readFileSync(path); if(bytes.length>24*1024*1024)throw Error('Generated file exceeds review limit');
