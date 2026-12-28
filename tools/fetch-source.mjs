@@ -9,11 +9,15 @@ const clientId = 'Iv23lirqu8QZZklcljd1';
 const installationId = '197907455';
 let sha = process.env.NINOID_SOURCE_SHA || '';
 const windowsDiagnostic = process.argv.includes('--windows-startup-diagnostic');
+const mainOnly = process.argv.includes('--main-only');
+const hashArg = process.argv.indexOf('--approved-main-hash');
+const approvedMainHash = hashArg < 0 ? '' : process.argv[hashArg + 1];
 const hash = value => createHash('sha256').update(value).digest('hex');
 if (windowsDiagnostic && (process.argv.includes('--main-only') || hash(sha) !== '51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141')) {console.error('Invalid isolated Windows diagnostic mode');process.exit(1);}
+if (hashArg >= 0 && (!mainOnly || windowsDiagnostic || !/^[a-f0-9]{64}$/.test(approvedMainHash || '') || process.argv.lastIndexOf('--approved-main-hash') !== hashArg)) { console.error('Invalid approved main hash mode'); process.exit(1); }
 const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-if (!/^[a-f0-9]{40}$/.test(sha) || !requestUrl || !requestToken || existsSync('source')) {
+if ((!approvedMainHash && !/^[a-f0-9]{40}$/.test(sha)) || !requestUrl || !requestToken || existsSync('source')) {
   console.error('Missing approved source configuration'); process.exit(1);
 }
 let token;
@@ -51,10 +55,13 @@ try {
     if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='cd5f45c410f839772beabfd110e8977036bba9d7c1044afc88277f710db85d0d') throw Error('Diagnostic branch changed');
     sha=actual;
   }
-  if(process.argv.includes('--main-only')){
+  if(mainOnly){
     stage = 'approved main identity';
     const main=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/main'],auth).split(/\s+/)[0];
-    if(main!==sha) throw Error('Approved main snapshot changed');
+    if(approvedMainHash) {
+      if(!/^[a-f0-9]{40}$/.test(main) || hash(main)!==approvedMainHash) throw Error('Approved main snapshot changed');
+      sha=main;
+    } else if(main!==sha) throw Error('Approved main snapshot changed');
   }
   stage = 'shallow source fetch';
   quiet(['fetch','--quiet','--no-tags','--depth=1','https://github.com/'+repository+'.git',sha],auth);
