@@ -117,7 +117,7 @@ jobs:
       id: prepare_channel_review
       if: ${{ inputs.channel_review_only }}
       env:
-        NINOID_CHANNEL_SOURCE_HASH: "51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141"
+        NINOID_CHANNEL_SOURCE_HASH: "f08f3b6f879b64a0cb5db6dc6c020f162e6e94b52448ff7b505336e0cd7be3d5"
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
