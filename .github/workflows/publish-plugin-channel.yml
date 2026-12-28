@@ -47,17 +47,16 @@ jobs:
       - name: Guard approved source and channel
         env:
           APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
-          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
           EXPECTED_CHANNEL_TAG: ${{ inputs.channel_tag }}
           EXPECTED_NEW_ARCHIVES: ${{ inputs.new_archives }}
           EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
         run: |
           set -euo pipefail
-          node -e 'const {createHash}=require("node:crypto");const e=process.env;if(!/^[a-f0-9]{40}$/.test(e.NINOID_SOURCE_SHA)||! /^[a-f0-9]{64}$/.test(e.APPROVED_SOURCE_HASH)||createHash("sha256").update(e.NINOID_SOURCE_SHA).digest("hex")!==e.APPROVED_SOURCE_HASH||!/^(?:v[0-9]+\.[0-9]+\.[0-9]+(?:-r[0-9]+)?|plugins-[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{16})$/.test(e.EXPECTED_CHANNEL_TAG)||! /^(0|[1-9][0-9]{0,3})$/.test(e.EXPECTED_NEW_ARCHIVES)||! /^(0|[1-9][0-9]{0,11})$/.test(e.EXPECTED_UPLOAD_BYTES))throw Error("Invalid or unapproved freeze");console.log("Exact approved freeze guard passed")'
+          node -e 'const e=process.env;if(e.APPROVED_SOURCE_HASH!=="04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787"||e.EXPECTED_CHANNEL_TAG!=="plugins-0.1.45-466c54cb71e2d4f5"||e.EXPECTED_NEW_ARCHIVES!=="11"||e.EXPECTED_UPLOAD_BYTES!=="7227766"||!/^(?:v[0-9]+\.[0-9]+\.[0-9]+(?:-r[0-9]+)?|plugins-[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{16})$/.test(e.EXPECTED_CHANNEL_TAG)||! /^(0|[1-9][0-9]{0,3})$/.test(e.EXPECTED_NEW_ARCHIVES)||! /^(0|[1-9][0-9]{0,11})$/.test(e.EXPECTED_UPLOAD_BYTES))throw Error("Invalid or unapproved freeze");console.log("Exact approved freeze guard passed")'
       - name: Fetch exact approved private main without history
         env:
-          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        run: node tools/fetch-source.mjs --main-only
+          APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash "$APPROVED_SOURCE_HASH"
       - name: Build and strictly verify plugins without publishing credentials
         working-directory: source
         shell: bash
@@ -126,12 +125,11 @@ jobs:
           path: ${{ runner.temp }}/plugin-stage
       - name: Fetch exact approved private source for official verification routines only
         env:
-          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
           APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(!/^[a-f0-9]{40}$/.test(e.NINOID_SOURCE_SHA)||require("node:crypto").createHash("sha256").update(e.NINOID_SOURCE_SHA).digest("hex")!==e.APPROVED_SOURCE_HASH)throw Error("Freeze mismatch")'
-          node tools/fetch-source.mjs --main-only
+          test "$APPROVED_SOURCE_HASH" = "04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787"
+          node tools/fetch-source.mjs --main-only --approved-main-hash "$APPROVED_SOURCE_HASH"
       - name: Authenticate reviewed artifact and publish on fresh runner
         working-directory: source
         env:
@@ -139,11 +137,17 @@ jobs:
           PUBLISHER_INSTALLATION_ID: ${{ vars.NINOID_PLUGIN_PUBLISH_INSTALLATION_ID }}
           NINOID_PLUGIN_SIGNING_KEY: ${{ secrets.NINOID_PLUGIN_SIGNING_KEY }}
           NINOID_PLUGIN_STAGING_KEY: ${{ secrets.NINOID_PLUGIN_STAGING_KEY }}
-          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
+          APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
           EXPECTED_BUNDLE_HASH: ${{ needs.prepare.outputs.bundle_sha256 }}
           BUNDLE_FILE: ${{ runner.temp }}/plugin-stage/bundle.enc
           EXPECTED_CHANNEL_TAG: ${{ inputs.channel_tag }}
           EXPECTED_NEW_ARCHIVES: ${{ inputs.new_archives }}
           EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
           PUBLISH_APPROVED: ${{ inputs.publish_approved }}
-        run: node ../tools/publish-plugin-channel.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          printf '::add-mask::%s\n' "$source_sha"
+          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "$APPROVED_SOURCE_HASH"
+          NINOID_SOURCE_SHA="$source_sha" node ../tools/publish-plugin-channel.mjs
