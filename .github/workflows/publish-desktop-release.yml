@@ -18,6 +18,11 @@ on:
         description: Approved English product release notes
         required: true
         type: string
+      allow_unsigned_windows:
+        description: Explicitly approve a clearly labeled unsigned Windows x64 native-P0 package for this prerelease
+        required: true
+        default: false
+        type: boolean
       public_release_approved:
         description: I approve publication of the exact reviewed candidate
         required: true
@@ -60,6 +65,7 @@ jobs:
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_NOTES: ${{ inputs.notes }}
+          ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
         shell: bash
         run: |
           set -euo pipefail
