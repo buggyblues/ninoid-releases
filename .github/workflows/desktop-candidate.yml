@@ -610,10 +610,10 @@ jobs:
             $exe = Join-Path $install 'Ninoid-win32-x64/Ninoid.exe'
             $probe = Join-Path $harness 'desktop-local-smoke.mjs'
             $script:stage = 'native desktop P0'
-            node $probe $exe --timings
+            node $probe $exe --timings --verbose
             if ($LASTEXITCODE -ne 0) { throw 'Desktop P0 failed' }
             $script:stage = 'native plugin P0'
-            node $probe $exe --plugins
+            node $probe $exe --plugins --verbose
             if ($LASTEXITCODE -ne 0) { throw 'Plugin verification failed' }
             $script:stage = 'native signature status and receipt'
             $status = (Get-AuthenticodeSignature $exe).Status
