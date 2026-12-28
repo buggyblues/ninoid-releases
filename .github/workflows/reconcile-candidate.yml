@@ -1,0 +1,158 @@
+name: Reconcile exact verified desktop candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: reconcile-exact-candidate
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: release-build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Fetch exact approved private main without history
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+      - name: Validate exact prior run and all native gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52249880947" > "$RUNNER_TEMP/prior.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52249880947/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52249880947/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          node - <<'NODE'
+          const fs=require('node:fs'),p=process.env.RUNNER_TEMP;
+          const r=JSON.parse(fs.readFileSync(p+'/prior.json')),j=JSON.parse(fs.readFileSync(p+'/jobs.json')).jobs,a=JSON.parse(fs.readFileSync(p+'/artifacts.json')).artifacts;
+          if(r.id!==52249880947||r.head_sha!=='845f40a4a44d682c54c0ad075117ccb9d5787a80'||r.conclusion!=='failure'||r.event!=='workflow_dispatch'||r.head_branch!=='main'||r.path!=='.github/workflows/desktop-candidate.yml')throw Error('Unexpected source run');
+          for(const name of ['freeze','mac (macos-15-intel, x64)','mac (macos-15, arm64)','linux','windows'])if(j.filter(x=>x.name===name&&x.conclusion==='success').length!==1)throw Error('Missing native acceptance proof');
+          if(!j.some(x=>x.name==='manifest'&&x.conclusion==='failure'&&x.steps.some(s=>s.name==='Reconcile all platform artifacts'&&s.conclusion==='failure')))throw Error('Unexpected reconciliation failure');
+          const expected={"candidate-mac-arm64":[18033495530,"sha256:da9241c22ce9250d7ded41268ec7cfcc642c3ef8f57b635e3f1c4dd05902e6ba",538979494],"candidate-linux-x64":[18031837159,"sha256:49fc2de0b50ab0421b7b84350ee565ffe63647f9a115eb5231f42d96574a20f4",215193766],"candidate-mac-x64":[18031019512,"sha256:0a633448675d93f24db30583e714b37379308628fcc37ad76217d3a6a445b7e1",490485414],"candidate-win32-x64":[18030859211,"sha256:405f4bb48ad62bba0e15ef93bfce57c7b10dddde51005bcb2968dededf09c4f9",221086886]};
+          for(const [name,[id,digest,size]] of Object.entries(expected)){
+            const list=a.filter(x=>x.name===name);
+            if(list.length!==1||list[0].id!==id||list[0].expired||list[0].digest!==digest||list[0].size_in_bytes!==size)throw Error('Exact artifact identity mismatch');
+          }
+          fs.writeFileSync(p+'/approved-artifacts.json',JSON.stringify(expected));
+          console.log('Exact prior run and four native acceptance gates verified.');
+          NODE
+      - name: Download and authenticate only exact approved encrypted bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir candidate
+          node -e 'for(const [name,[id,digest,size]] of Object.entries(require(process.env.RUNNER_TEMP+"/approved-artifacts.json"))) console.log(name,id,digest.slice(7),size)' > "$RUNNER_TEMP/download-list"
+          while read -r name id hash size; do
+            zip="$RUNNER_TEMP/exact-candidate.zip"
+            bundle="$RUNNER_TEMP/exact-candidate.enc"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$zip"
+            test "$(stat -c %s "$zip")" = "$size"
+            printf '%s  %s\n' "$hash" "$zip" | sha256sum -c --status
+            test "$(unzip -Z1 "$zip")" = bundle.enc
+            unzip -p "$zip" bundle.enc > "$bundle"
+            node ../tools/sealed-bundle.mjs open "$bundle" "candidate/$name"
+            rm -f "$zip" "$bundle"
+            echo "Verified original encrypted artifact: $name"
+          done < "$RUNNER_TEMP/download-list"
+      - name: Remove only authenticated macOS AppleDouble metadata and preserve exact binaries
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, json, struct
+          root=pathlib.Path('candidate')
+          expected={'candidate-mac-arm64':('darwin-arm64','dmg'),'candidate-mac-x64':('darwin-x64','dmg'),'candidate-win32-x64':('win32-x64','7z'),'candidate-linux-x64':('linux-x64','tar.xz')}
+          if set(p.name for p in root.iterdir())!=set(expected): raise SystemExit('Unexpected candidate folders')
+          for folder,(platform,suffix) in expected.items():
+              d=root/folder
+              r=json.loads((d/'receipt.json').read_text())
+              asset=f"Ninoid-{r['version']}-{platform}.{suffix}"
+              if r['platform']!=platform or r['asset']!=asset or not (d/asset).is_file() or (d/asset).is_symlink(): raise SystemExit('Unexpected receipt or binary')
+              allowed={asset,'receipt.json'}
+              extras=set(p.name for p in d.iterdir())-allowed
+              if extras and not platform.startswith('darwin-'): raise SystemExit(f'Unexpected non-Mac extras: {folder}, count={len(extras)}')
+              if extras-{'._.','._'+asset,'._receipt.json'}: raise SystemExit(f'Unexpected Mac extras: {folder}, count={len(extras)}')
+              for name in sorted(extras):
+                  p=d/name
+                  if not p.is_file() or p.is_symlink() or p.stat().st_size>1048576: raise SystemExit('Invalid AppleDouble metadata file')
+                  b=p.read_bytes()
+                  if len(b)<26 or struct.unpack_from('>II',b)!=(0x00051607,0x00020000): raise SystemExit('Unexpected AppleDouble header')
+                  count=struct.unpack_from('>H',b,24)[0]
+                  if not 0<count<=32 or 26+12*count>len(b): raise SystemExit('Invalid AppleDouble entry table')
+                  seen=set()
+                  for i in range(count):
+                      entry,off,n=struct.unpack_from('>III',b,26+12*i)
+                      if entry in seen or off<26+12*count or off+n>len(b): raise SystemExit('Invalid AppleDouble entry extent')
+                      seen.add(entry)
+                  p.unlink()
+              print(f'Authenticated candidate metadata: {folder}; {len(extras)} AppleDouble sidecars removed; binary untouched')
+              if set(p.name for p in d.iterdir())!=allowed: raise SystemExit('Unexpected platform members')
+          PY
+      - name: Reconcile original native receipts and all binary checksums
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/desktop-release/manifest.mjs candidate approval
+          node -e 'const m=require("./approval/manifest.json");if(m.source!==require("node:child_process").execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim()||m.publishable!==false||m.assets.filter(a=>!a.ready&&a.platform==="win32-x64"&&a.verification==="native-p0-unsigned").length!==1||m.assets.filter(a=>a.ready).length!==3)throw Error("Native gate mismatch");console.log(JSON.stringify({version:m.version,publishable:m.publishable,assets:m.assets.map(a=>({platform:a.platform,bytes:a.bytes,sha256:a.sha256,verification:a.verification,ready:a.ready}))}))'
+      - name: Seal exact normalized candidates and manifest
+        env:
+          NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in candidate-mac-arm64 candidate-mac-x64 candidate-linux-x64 candidate-win32-x64; do
+            node ../tools/sealed-bundle.mjs seal "candidate/$name" "sealed-output/$name/bundle.enc"
+          done
+          node ../tools/sealed-bundle.mjs seal approval sealed-output/candidate-approval/bundle.enc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-mac-arm64
+          path: source/sealed-output/candidate-mac-arm64/bundle.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-mac-x64
+          path: source/sealed-output/candidate-mac-x64/bundle.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-linux-x64
+          path: source/sealed-output/candidate-linux-x64/bundle.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-win32-x64
+          path: source/sealed-output/candidate-win32-x64/bundle.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate-approval
+          path: source/sealed-output/candidate-approval/bundle.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
