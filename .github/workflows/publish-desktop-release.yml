@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && inputs.public_release_approved
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.public_release_approved
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: desktop-publish
@@ -51,16 +51,24 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: Fetch exact approved private snapshot
+      - name: Guard exact approved desktop delivery
         env:
-          NINOID_SOURCE_SHA: ${{ secrets.NINOID_SOURCE_SHA }}
-        run: node tools/fetch-source.mjs
+          RUN_ID: ${{ inputs.run_id }}
+          EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+          ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
+          PUBLIC_RELEASE_APPROVED: ${{ inputs.public_release_approved }}
+        run: |
+          set -euo pipefail
+          node -e 'const e=process.env;if(e.RUN_ID!=="52255830771"||e.EXPECTED_MANIFEST!=="ee5dabff2cda0f9aaaa21256ecacbc5bed62a6c1120e62d9652fb3537953f1d3"||e.RELEASE_TAG!=="v0.1.45-beta.20261228"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
+      - name: Fetch exact approved private snapshot
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
       - name: Authenticate and reconcile approved candidate
         working-directory: source
         env:
           GH_TOKEN: ${{ github.token }}
           NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
-          EXPECTED_SOURCE: ${{ secrets.NINOID_SOURCE_SHA }}
           RUN_ID: ${{ inputs.run_id }}
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
@@ -69,7 +77,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ../tools/approve-candidate.sh
+          source_sha="$(git rev-parse HEAD)"
+          printf '::add-mask::%s\n' "$source_sha"
+          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787"
+          # Bind this exact successful reconciliation controller to its approved run.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/approved-candidate-run.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52255830771||r.head_sha!=="2dbab471b388e97374e6628ba5f0a721e682f3ca"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
+          EXPECTED_SOURCE="$source_sha" ../tools/approve-candidate.sh
       - name: Publish verified assets to the release repository
         working-directory: source
         env:
