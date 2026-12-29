@@ -69,6 +69,6 @@ replaceOnce("  let browser;\n  // The local library",`  let browser;
   // The local library`);
 replaceOnce("    clearTimeout(timer);\n    await browser?.close();","    clearTimeout(timer);\n    clearInterval(portPoll);\n    await browser?.close();");
 // Windows child file handles can remain briefly after the tested app exits.
-replaceOnce("  rmSync(root, { recursive: true, force: true });","  rmSync(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 500 });");
+replaceOnce("  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });","  rmSync(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 500 });");
 writeFileSync(join(target,'desktop-local-smoke.mjs'),probe,{flag:'wx'});
 console.log('Isolated acceptance probe: three exact integrity-pinned packages; Windows loopback readiness adapter, all original assertions preserved.');

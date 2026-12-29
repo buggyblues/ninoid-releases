@@ -211,6 +211,8 @@ jobs:
         private_stage "Signed channel integrity" pnpm desktop:plugins verify
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
           private_stage "Portable resolver regression" node --test tools/windows-links.test.mjs
+          private_stage "Windows probe preparation" node ../tools/prepare-native-windows-probe.mjs "$RUNNER_TEMP/native-probe-check"
+          private_stage "Windows probe syntax" node --check "$RUNNER_TEMP/native-probe-check/desktop-local-smoke.mjs"
         fi
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
           private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="563d4aed2ef6efadfe5c23bfdc4fe0171d563ea1ee934aac46a26e952a7024a1"||p.tag!=="plugins-0.1.47-61ee9c2bfc2eb33f"||p.assets.length!==70||p.sequence!==12||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="922a682e33e37250be98ac52dbf59dc3e778479caa667402cb7fed4750250a80")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
