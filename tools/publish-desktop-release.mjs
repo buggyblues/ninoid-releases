@@ -7,19 +7,19 @@ import {spawnSync} from 'node:child_process';
 const e=process.env;
 const repo='buggyblues/ninoid-releases';
 const audience='https://github.com/login/oauth';
-const tag='v0.1.45-beta.20261228';
-const expectedManifest='ee5dabff2cda0f9aaaa21256ecacbc5bed62a6c1120e62d9652fb3537953f1d3';
+const tag='v0.1.46-beta.20261229';
+const expectedManifest='dd70a4c8a5df62ef37b103959bff6003f8d26358a63d87dbde30a0952ca00bd8';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const names=['Ninoid-0.1.45-darwin-arm64.dmg','Ninoid-0.1.45-darwin-x64.dmg','Ninoid-0.1.45-win32-x64-UNSIGNED.7z','Ninoid-0.1.45-linux-x64.tar.xz'];
-const approvedHashes=['d81d9a260f276a56bdda808ca85a06828e68eef0923d8aa1fff48da0cb949d2a','193fda61d8866fe40dbe79c6f4ebb45e1cbf4029975cf709ef42c2e3afe3826a','bc9be5bd88a8f60067d31af01a8e6ac072232d4bbf23611fefd3500d8f14b702','2866de1cc1dc98d8c6deacd1b22b0b0e13a07b36f530be1701c0a5bee25dcebb'];
-const sizes=[538974098,490479937,221083414,215187540];
+const names=['Ninoid-0.1.46-darwin-arm64.dmg','Ninoid-0.1.46-darwin-x64.dmg','Ninoid-0.1.46-win32-x64-UNSIGNED.7z','Ninoid-0.1.46-linux-x64.tar.xz'];
+const approvedHashes=['368a745bd1cb0f35d62d453ce5f287433d3e47735a759bf36a640c1832643a05','c244c7ecd7a555010150dd67a0dad628f5296400710b7aafa403e680c6f5217f','9c3d43c7ee3d84ca923d95925185c3a76370c57ee2f6820ab1cafd40f3efd277','98c011aac4327378428671dde0974baff2c06f7603f495ae2f37f9084526e8ba'];
+const sizes=[130591057,142419055,125328504,122083604];
 let token,stage='Exact approved publication configuration';
 const api='https://api.github.com';
 const requestHeaders=t=>({Authorization:'Bearer '+t,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
 try {
   if(e.RELEASE_TAG!==tag||e.EXPECTED_MANIFEST!==expectedManifest||!e.ACTIONS_ID_TOKEN_REQUEST_URL||!e.ACTIONS_ID_TOKEN_REQUEST_TOKEN||!/^Iv[a-zA-Z0-9]+$/.test(e.PUBLISHER_CLIENT_ID||'')||!/^\d+$/.test(e.PUBLISHER_INSTALLATION_ID||''))throw Error('Invalid configuration');
   if(sha(readFileSync('approval/manifest.json'))!==expectedManifest)throw Error('Wrong manifest');
-  if(sha(readFileSync('release-notes.md','utf8').trimEnd())!=='6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331')throw Error('Wrong notes');
+  if(sha(readFileSync('release-notes.md','utf8').trimEnd())!=='cd0f916202d0b06ac68fb014d9ef3999290f1f22d5490f33287d95177b8b4093')throw Error('Wrong notes');
   const sums=readFileSync('delivery/SHA256SUMS','utf8');
   const entries=new Map(sums.trimEnd().split('\n').map(s=>{const m=/^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$/.exec(s);if(!m)throw Error('Invalid checksum');return [m[2],m[1]]}));
   if(entries.size!==4||sums.trimEnd().split('\n').length!==4||names.some((n,i)=>entries.get(n)!==approvedHashes[i]||statSync('delivery/'+n).size!==sizes[i]))throw Error('Wrong approved installer inventory');
@@ -68,7 +68,7 @@ try {
   const release=await published.json();
   if(release.immutable!==true||release.draft!==false||release.prerelease!==true||release.tag_name!==tag||!Array.isArray(release.assets)||release.assets.length!==entries.size||new Set(release.assets.map(a=>a.name)).size!==entries.size)throw Error('Unexpected final release metadata');
   for(const a of release.assets)if(!entries.has(a.name)||a.digest!=='sha256:'+entries.get(a.name)||a.size!==statSync('delivery/'+a.name).size||a.state!=='uploaded')throw Error('Final asset verification failed');
-  if(sha((release.body||'').trimEnd())!=='6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331')throw Error('Final release notes differ');
+  if(sha((release.body||'').trimEnd())!=='cd0f916202d0b06ac68fb014d9ef3999290f1f22d5490f33287d95177b8b4093')throw Error('Final release notes differ');
   console.log('Verified immutable four-platform beta release: https://github.com/'+repo+'/releases/tag/'+tag);
 } catch {
   console.error('Desktop publication failed at stage: '+stage);

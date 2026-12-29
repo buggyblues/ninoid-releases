@@ -58,27 +58,27 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           APPROVED_NOTES_HASH: ${{ inputs.notes }}
           RELEASE_NOTES: |-
-            ## Multi-platform beta refresh
-            Ninoid 0.1.45, December 28, 2026. This is a newer manual download with the same app version.
-            
-            ## Improvements
-            - Improved Windows startup and local project creation, including more reliable project database migration backups.
-            - Refreshed the plugin catalog, including updates to Bot, Harness, and Smart Table. Optional new plugins load on demand.
-            - Verified core desktop workflows on macOS (Apple Silicon and Intel), Windows x64, and Linux x64.
+            ## What's new in Ninoid 0.1.46
+            - Share canvas cards across pages, track revisions, and send copies or references between canvases.
+            - Hand off work between Bots, compare their results visually, and reuse project workflows and plugins.
+            - Manage computers, workspaces, and hosted Bot sessions from a unified directory.
+            - Create editable pixel scenes and reusable asset kits; review playtests with frame-linked feedback.
+            - Use updated image tools, workspace scripts, and corrected OpenAI 4K image presets.
+            - Smaller macOS downloads and more reliable Windows local project startup.
             
             ## Downloads
             - macOS (Apple Silicon and Intel): signed and notarized DMG.
             - Windows x64 (Unsigned): native acceptance-tested archive; Windows may display a security warning.
             - Linux x64: native acceptance-tested portable archive.
             
-            Choose the download for your operating system and architecture.
+            This beta is a manual download. Core desktop workflows passed native acceptance on all four platforms. Choose the download for your operating system and architecture.
           ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
           PUBLIC_RELEASE_APPROVED: ${{ inputs.public_release_approved }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(e.RUN_ID!=="52255830771"||e.EXPECTED_MANIFEST!=="ee5dabff2cda0f9aaaa21256ecacbc5bed62a6c1120e62d9652fb3537953f1d3"||e.RELEASE_TAG!=="v0.1.45-beta.20261228"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="6cece0bf76471de00fcf76711a1e85cdc320c8f7242f89ccb47a03565bb44331")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
+          node -e 'const e=process.env;if(e.RUN_ID!=="52460464431"||e.EXPECTED_MANIFEST!=="dd70a4c8a5df62ef37b103959bff6003f8d26358a63d87dbde30a0952ca00bd8"||e.RELEASE_TAG!=="v0.1.46-beta.20261229"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="cd0f916202d0b06ac68fb014d9ef3999290f1f22d5490f33287d95177b8b4093"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="cd0f916202d0b06ac68fb014d9ef3999290f1f22d5490f33287d95177b8b4093")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
       - name: Fetch exact approved private snapshot
-        run: node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
       - name: Authenticate and reconcile approved candidate
         working-directory: source
         env:
@@ -88,30 +88,30 @@ jobs:
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_NOTES: |-
-            ## Multi-platform beta refresh
-            Ninoid 0.1.45, December 28, 2026. This is a newer manual download with the same app version.
-            
-            ## Improvements
-            - Improved Windows startup and local project creation, including more reliable project database migration backups.
-            - Refreshed the plugin catalog, including updates to Bot, Harness, and Smart Table. Optional new plugins load on demand.
-            - Verified core desktop workflows on macOS (Apple Silicon and Intel), Windows x64, and Linux x64.
+            ## What's new in Ninoid 0.1.46
+            - Share canvas cards across pages, track revisions, and send copies or references between canvases.
+            - Hand off work between Bots, compare their results visually, and reuse project workflows and plugins.
+            - Manage computers, workspaces, and hosted Bot sessions from a unified directory.
+            - Create editable pixel scenes and reusable asset kits; review playtests with frame-linked feedback.
+            - Use updated image tools, workspace scripts, and corrected OpenAI 4K image presets.
+            - Smaller macOS downloads and more reliable Windows local project startup.
             
             ## Downloads
             - macOS (Apple Silicon and Intel): signed and notarized DMG.
             - Windows x64 (Unsigned): native acceptance-tested archive; Windows may display a security warning.
             - Linux x64: native acceptance-tested portable archive.
             
-            Choose the download for your operating system and architecture.
+            This beta is a manual download. Core desktop workflows passed native acceptance on all four platforms. Choose the download for your operating system and architecture.
           ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
         shell: bash
         run: |
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
           printf '::add-mask::%s\n' "$source_sha"
-          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787"
+          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49"
           # Bind this exact successful reconciliation controller to its approved run.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/approved-candidate-run.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52255830771||r.head_sha!=="2dbab471b388e97374e6628ba5f0a721e682f3ca"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52460464431||r.head_sha!=="960815907491a49066899edf60d0566dbabba6c5"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
           EXPECTED_SOURCE="$source_sha" ../tools/approve-candidate.sh
       - name: Publish verified assets to the release repository
         working-directory: source
