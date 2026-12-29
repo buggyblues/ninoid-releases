@@ -192,7 +192,7 @@ jobs:
         private_stage "Signed channel sync" pnpm desktop:plugins sync
         private_stage "Signed channel integrity" pnpm desktop:plugins verify
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
-          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; import {verifyChannel,channelContent} from "./packages/plugin-runtime/src/desktop-channel.ts"; const p=verifyChannel(readFileSync("apps/desktop/plugins.lock.json")); if(p.tag!=="plugins-0.1.46-b6a8c1edc2c91b74"||p.assets.length!==70||p.sequence!==10||createHash("sha256").update(channelContent(p)).digest("hex")!=="f903c08513c24e69fb4edd6dc59df315f291e24e12b7c2b6416b7b7ae63b4851")throw Error("Unapproved channel snapshot");'
+          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="98ceac4cc245e8fd3e4a7d13fc8054d2d1bc28ca37309339ef5668a3c9cd2a78"||p.tag!=="plugins-0.1.46-b6a8c1edc2c91b74"||p.assets.length!==70||p.sequence!==10||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="f903c08513c24e69fb4edd6dc59df315f291e24e12b7c2b6416b7b7ae63b4851")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
         fi
         mkdir -p release-lock
         cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
