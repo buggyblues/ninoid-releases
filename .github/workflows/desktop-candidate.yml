@@ -79,7 +79,7 @@ jobs:
         elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
     - name: Prepare isolated generated catalog review
       id: regenerate_catalog
@@ -191,6 +191,9 @@ jobs:
         private_stage "Desktop distribution policy" pnpm desktop:plugins check
         private_stage "Signed channel sync" pnpm desktop:plugins sync
         private_stage "Signed channel integrity" pnpm desktop:plugins verify
+        if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
+          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; import {verifyChannel,channelContent} from "./packages/plugin-runtime/src/desktop-channel.ts"; const p=verifyChannel(readFileSync("apps/desktop/plugins.lock.json")); if(p.tag!=="plugins-0.1.46-b6a8c1edc2c91b74"||p.assets.length!==70||p.sequence!==10||createHash("sha256").update(channelContent(p)).digest("hex")!=="f903c08513c24e69fb4edd6dc59df315f291e24e12b7c2b6416b7b7ae63b4851")throw Error("Unapproved channel snapshot");'
+        fi
         mkdir -p release-lock
         cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
         sha256sum release-lock/plugins.lock.json > release-lock/SHA256SUMS
@@ -251,7 +254,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -315,7 +318,24 @@ jobs:
         DIAGNOSTIC
         export NINOID_DIAGNOSTIC_ENV="$diagnostic_env"
         if bash -euo pipefail > "$RUNNER_TEMP/ninoid-private-step.log" 2>&1 <<'PRIVATE_STAGE'
-        BASH_ENV="$NINOID_DIAGNOSTIC_ENV" bash tools/desktop-release/mac-dmg.sh
+        if [[ "${{ inputs.diagnostic_only }}" == "true" ]]; then
+          BASH_ENV="$NINOID_DIAGNOSTIC_ENV" bash tools/desktop-release/mac-dmg.sh
+        else
+          # Official compact build, sign, notarize and installed application smoke.
+          # Collect only the DMG; no internal notary ZIP is shipped.
+          unset NINOID_MAC_UPDATE_BASE NINOID_DESKTOP_SPEECH_PACK
+          BASH_ENV="$NINOID_DIAGNOSTIC_ENV" bash tools/desktop-release/mac-release.sh
+          version="$(node -p "require('./package.json').version")"
+          dmg="build/desktop/compact/Ninoid-$version-darwin-$RELEASE_ARCH.dmg"
+          test -f "$dmg" && test ! -L "$dmg"
+          (cd build/desktop/compact && shasum -a 256 -c "$(basename "$dmg").sha256")
+          xcrun stapler validate "$dmg"
+          codesign --verify --strict "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+          mkdir -p release-assets
+          cp "$dmg" release-assets/
+          node tools/desktop-release/receipt.mjs release-assets "darwin-$RELEASE_ARCH" notarized-native-p0
+        fi
         PRIVATE_STAGE
         then
           echo "Private stage passed."
@@ -376,7 +396,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -441,6 +461,22 @@ jobs:
         version=$(node -p "require('./package.json').version")
         cp build/desktop/Ninoid-linux-x64.tar.xz "release-assets/Ninoid-$version-linux-x64.tar.xz"
         cp build/desktop/Ninoid-win32-x64.7z* release-windows/
+        node --input-type=module - <<'FIXTURES'
+        import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+        import {join} from 'node:path';
+        import {createHash} from 'node:crypto';
+        import {requireBundledReleaseDirectory} from './packages/plugin-runtime/src/release-artifacts.ts';
+        const {releases}=JSON.parse(readFileSync('build/desktop/Ninoid-linux-x64/resources/app/dist/runtime/distribution/catalog/releases.lock.json','utf8'));
+        const dir=join(requireBundledReleaseDirectory(),'plugin-objects');
+        mkdirSync('release-windows/plugin-fixtures',{mode:0o700});
+        for(const id of ['ninoid.table','ninoid.skill-trailer-edit']){
+          const p=releases.find(x=>x.id===id)?.artifact;
+          if(!p||!/^[a-f0-9]{64}$/.test(p.digest))throw Error('Missing pinned fixture');
+          const name=p.digest+'.zip',b=readFileSync(join(dir,name));
+          if(b.length!==p.size||createHash('sha256').update(b).digest('hex')!==p.digest)throw Error('Fixture integrity mismatch');
+          writeFileSync(join('release-windows/plugin-fixtures',name),b,{flag:'wx'});
+        }
+        FIXTURES
         node tools/desktop-release/receipt.mjs release-assets linux-x64 native-p0
         PRIVATE_STAGE
         then
@@ -841,7 +877,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: ${{ !inputs.windows_recovery_only }}
@@ -903,6 +939,19 @@ jobs:
             node $probe $exe --timings --verbose
             if ($LASTEXITCODE -ne 0) { throw 'Desktop P0 failed' }
             $script:stage = 'native plugin P0'
+            if ('${{ inputs.windows_recovery_only }}' -ne 'true') {
+              $fixture = (Resolve-Path 'products/plugin-fixtures').Path
+              $catalog = Join-Path $install 'Ninoid-win32-x64/resources/app/dist/runtime/distribution/catalog/releases.lock.json'
+              $releases = (Get-Content $catalog -Raw -Encoding UTF8 | ConvertFrom-Json).releases
+              foreach ($id in @('ninoid.table','ninoid.skill-trailer-edit')) {
+                $pin = ($releases | Where-Object { $_.id -eq $id }).artifact
+                if (!$pin -or $pin.digest -notmatch '^[a-f0-9]{64}$') { throw 'Missing pinned fixture' }
+                $file = Join-Path $fixture ($pin.digest + '.zip')
+                if ((Get-Item $file).Length -ne $pin.size -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $pin.digest) { throw 'Fixture integrity mismatch' }
+              }
+              if ((Get-ChildItem $fixture -File).Count -ne 2) { throw 'Unexpected fixture files' }
+              $env:NINOID_TEST_PLUGIN_DIR = $fixture
+            }
             node $probe $exe --plugins --verbose
             if ($LASTEXITCODE -ne 0) { throw 'Plugin verification failed' }
             $script:stage = 'native signature status and receipt'
@@ -980,7 +1029,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -994,11 +1043,46 @@ jobs:
         for dir in incoming-bundles/candidate/candidate-*; do
           node ../tools/sealed-bundle.mjs open "$dir/bundle.enc" "candidate/${dir##*/}"
         done
+    - name: Remove only authenticated macOS AppleDouble metadata and preserve exact binaries
+      working-directory: source
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import pathlib, json, struct
+        root=pathlib.Path('candidate')
+        expected={'candidate-mac-arm64':('darwin-arm64','dmg'),'candidate-mac-x64':('darwin-x64','dmg'),'candidate-win32-x64':('win32-x64','7z'),'candidate-linux-x64':('linux-x64','tar.xz')}
+        if set(p.name for p in root.iterdir())!=set(expected): raise SystemExit('Unexpected candidate folders')
+        for folder,(platform,suffix) in expected.items():
+            d=root/folder
+            r=json.loads((d/'receipt.json').read_text())
+            asset=f"Ninoid-{r['version']}-{platform}.{suffix}"
+            if r['platform']!=platform or r['asset']!=asset or not (d/asset).is_file() or (d/asset).is_symlink(): raise SystemExit('Unexpected receipt or binary')
+            allowed={asset,'receipt.json'}
+            extras=set(p.name for p in d.iterdir())-allowed
+            if extras and not platform.startswith('darwin-'): raise SystemExit(f'Unexpected non-Mac extras: {folder}, count={len(extras)}')
+            if extras-{'._.','._'+asset,'._receipt.json'}: raise SystemExit(f'Unexpected Mac extras: {folder}, count={len(extras)}')
+            for name in sorted(extras):
+                p=d/name
+                if not p.is_file() or p.is_symlink() or p.stat().st_size>1048576: raise SystemExit('Invalid AppleDouble metadata file')
+                b=p.read_bytes()
+                if len(b)<26 or struct.unpack_from('>II',b)!=(0x00051607,0x00020000): raise SystemExit('Unexpected AppleDouble header')
+                count=struct.unpack_from('>H',b,24)[0]
+                if not 0<count<=32 or 26+12*count>len(b): raise SystemExit('Invalid AppleDouble entry table')
+                seen=set()
+                for i in range(count):
+                    entry,off,n=struct.unpack_from('>III',b,26+12*i)
+                    if entry in seen or off<26+12*count or off+n>len(b): raise SystemExit('Invalid AppleDouble entry extent')
+                    seen.add(entry)
+                p.unlink()
+            print(f'Authenticated candidate metadata: {folder}; {len(extras)} AppleDouble sidecars removed; binary untouched')
+            if set(p.name for p in d.iterdir())!=allowed: raise SystemExit('Unexpected platform members')
+        PY
     - name: Reconcile all platform artifacts
       run: |-
         node tools/desktop-release/manifest.mjs candidate approval
         node -e 'if(require("./approval/manifest.json").source!==require("node:child_process").execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())process.exit(1)'
-        node -e 'const m=require("./approval/manifest.json"); console.log(JSON.stringify({version:m.version,publishable:m.publishable,assets:m.assets.map(a=>({platform:a.platform,bytes:a.bytes,sha256:a.sha256,ready:a.ready}))}))'
+        node -e 'const m=require("./approval/manifest.json"); if(!${{ inputs.windows_recovery_only }}&&(m.version!=="0.1.46"||m.publishable!==false||m.assets.filter(a=>!a.ready&&a.platform==="win32-x64"&&a.verification==="native-p0-unsigned").length!==1||m.assets.filter(a=>a.ready).length!==3))throw Error("Native candidate verification mismatch"); console.log(JSON.stringify({version:m.version,publishable:m.publishable,assets:m.assets.map(a=>({platform:a.platform,bytes:a.bytes,sha256:a.sha256,verification:a.verification,ready:a.ready}))}))'
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
