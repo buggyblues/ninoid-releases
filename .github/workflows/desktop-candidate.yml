@@ -97,7 +97,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+          node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
         fi
     - name: Prepare isolated generated catalog review
       id: regenerate_catalog
@@ -209,7 +209,7 @@ jobs:
         private_stage "Desktop distribution policy" pnpm desktop:plugins check
         private_stage "Signed channel sync" pnpm desktop:plugins sync
         private_stage "Signed channel integrity" pnpm desktop:plugins verify
-        if [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+        if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
           private_stage "Portable resolver regression" node --test tools/windows-links.test.mjs
         fi
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
@@ -277,7 +277,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+          node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -421,7 +421,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+          node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -904,7 +904,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+          node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: ${{ !inputs.windows_recovery_only }}
@@ -946,7 +946,7 @@ jobs:
             if ((Get-FileHash 'release-lock/plugins.lock.json').Hash -ne $lockExpected) { throw 'Catalog checksum mismatch' }
             if ((git rev-parse HEAD) -ne (Get-Content release-lock/SOURCE).Trim()) { throw "Wrong source snapshot" }
             Copy-Item release-lock/plugins.lock.json apps/desktop/plugins.lock.json
-            if ('${{ inputs.native_repair_only }}' -eq 'true') {
+            if ('${{ inputs.windows_recovery_only }}' -ne 'true') {
               $script:stage = 'portable resolver native regression'
               node --test tools/windows-links.test.mjs
               if ($LASTEXITCODE -ne 0) { throw 'Resolver regression failed' }
@@ -1063,7 +1063,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+          node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
