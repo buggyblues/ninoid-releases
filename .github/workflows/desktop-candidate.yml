@@ -56,6 +56,22 @@ jobs:
         test "${{ inputs.diagnostic_only }}" = "false"
         test "${{ inputs.diagnostic_linux_only }}" = "false"
         test "${{ inputs.diagnostic_native_patch }}" = "false"
+    - name: Guard isolated 0.1.46 native repair
+      working-directory: .
+      if: ${{ inputs.native_repair_only }}
+      run: |
+        set -euo pipefail
+        test "${{ inputs.preflight_only }}" = "false"
+        test "${{ inputs.diagnostic_only }}" = "false"
+        test "${{ inputs.diagnostic_linux_only }}" = "false"
+        test "${{ inputs.diagnostic_native_patch }}" = "false"
+        test "${{ inputs.channel_review_only }}" = "false"
+        test "${{ inputs.regenerate_only }}" = "false"
+        test "${{ inputs.windows_recovery_only }}" = "false"
+        test "${{ inputs.windows_startup_diagnosis }}" = "false"
+        test "${{ inputs.windows_rebuild_diagnosis }}" = "false"
+        test "${{ inputs.windows_replay_rebuild }}" = "false"
+        test "${{ inputs.reconcile_only }}" = "false"
     - name: Fetch approved private source snapshot
       working-directory: .
       env:
@@ -78,6 +94,8 @@ jobs:
           node tools/fetch-source.mjs --main-only --approved-main-hash f14ddb6fb2bbc99b8bbd54ef3d3b7f919b3ad198357636537575edbd69f07033
         elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+        elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --native-repair-046
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
@@ -191,6 +209,9 @@ jobs:
         private_stage "Desktop distribution policy" pnpm desktop:plugins check
         private_stage "Signed channel sync" pnpm desktop:plugins sync
         private_stage "Signed channel integrity" pnpm desktop:plugins verify
+        if [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          private_stage "Portable resolver regression" node --test tools/windows-links.test.mjs
+        fi
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
           private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="98ceac4cc245e8fd3e4a7d13fc8054d2d1bc28ca37309339ef5668a3c9cd2a78"||p.tag!=="plugins-0.1.46-b6a8c1edc2c91b74"||p.assets.length!==70||p.sequence!==10||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="f903c08513c24e69fb4edd6dc59df315f291e24e12b7c2b6416b7b7ae63b4851")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
         fi
@@ -253,6 +274,8 @@ jobs:
         set -euo pipefail
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
+        elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --native-repair-046
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
@@ -395,6 +418,8 @@ jobs:
         set -euo pipefail
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
+        elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --native-repair-046
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
@@ -703,14 +728,14 @@ jobs:
         if-no-files-found: error
         path: source/sealed-output/diagnostic-windows-rebuilt-staging/bundle.enc
     environment: release-build
-    if: ${{ !inputs.reconcile_only && (github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild) }}
+    if: ${{ !inputs.reconcile_only && (github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild && !inputs.native_repair_only) }}
     defaults:
       run:
         working-directory: source
         shell: bash
   windows_startup_diagnosis:
     needs: windows_diagnostic_build
-    if: ${{ !inputs.reconcile_only && (always() && github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild && needs.windows_diagnostic_build.result == 'success') }}
+    if: ${{ !inputs.reconcile_only && (always() && github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && inputs.windows_startup_diagnosis && inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild && !inputs.native_repair_only && needs.windows_diagnostic_build.result == 'success') }}
     runs-on: windows-2025
     timeout-minutes: 35
     environment: release-build
@@ -876,6 +901,8 @@ jobs:
         set -euo pipefail
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
+        elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --native-repair-046
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
@@ -919,6 +946,11 @@ jobs:
             if ((Get-FileHash 'release-lock/plugins.lock.json').Hash -ne $lockExpected) { throw 'Catalog checksum mismatch' }
             if ((git rev-parse HEAD) -ne (Get-Content release-lock/SOURCE).Trim()) { throw "Wrong source snapshot" }
             Copy-Item release-lock/plugins.lock.json apps/desktop/plugins.lock.json
+            if ('${{ inputs.native_repair_only }}' -eq 'true') {
+              $script:stage = 'portable resolver native regression'
+              node --test tools/windows-links.test.mjs
+              if ($LASTEXITCODE -ne 0) { throw 'Resolver regression failed' }
+            }
             $script:stage = 'native extraction'
             $install = Join-Path $env:RUNNER_TEMP 'Ninoid install'
             7z x $archive "-o$install"
@@ -1028,6 +1060,8 @@ jobs:
         set -euo pipefail
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
+        elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          node tools/fetch-source.mjs --native-repair-046
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
         fi
@@ -1101,7 +1135,7 @@ jobs:
         working-directory: source
         shell: bash
   reconcile:
-    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.reconcile_only && !inputs.preflight_only && !inputs.diagnostic_only && !inputs.diagnostic_linux_only && !inputs.channel_review_only && !inputs.regenerate_only && !inputs.diagnostic_native_patch && !inputs.windows_recovery_only && !inputs.windows_startup_diagnosis && !inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild
+    if: github.repository == 'buggyblues/ninoid-releases' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.reconcile_only && !inputs.preflight_only && !inputs.diagnostic_only && !inputs.diagnostic_linux_only && !inputs.channel_review_only && !inputs.regenerate_only && !inputs.diagnostic_native_patch && !inputs.windows_recovery_only && !inputs.windows_startup_diagnosis && !inputs.windows_rebuild_diagnosis && !inputs.windows_replay_rebuild && !inputs.native_repair_only
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -1254,6 +1288,11 @@ jobs:
 'on':
   workflow_dispatch:
     inputs:
+      native_repair_only:
+        description: Verify the exact authorized 0.1.46 private repair snapshot; never publish
+        type: boolean
+        default: false
+        required: true
       preflight_only:
         description: Validate the frozen source and signed plugin channel without packaging
         type: boolean
