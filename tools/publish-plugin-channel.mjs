@@ -57,6 +57,8 @@ try {
   const rt=await import(pathToFileURL(join(work,'desktop-channel.ts')).href);
   if(rt.pluginPublicKey!==expectedKey||rt.pluginRepository!==repo||!rt.channelContent(bundle.channel).equals(decode64(bundle.signingContent)))throw Error('Canonical review mismatch');
   if(rt.pluginTag(bundle.channel)!==tag)throw Error('Approved inventory tag mismatch');
+  // Bind the user-approved frozen 0.1.46 inventory, origin history, and notices before signing.
+  if(tag!=='plugins-0.1.46-b6a8c1edc2c91b74'||bundle.channel.assets.length!==70||bundle.channel.sequence!==10||sha(rt.channelContent(bundle.channel))!=='f903c08513c24e69fb4edd6dc59df315f291e24e12b7c2b6416b7b7ae63b4851'||sha(decode64(bundle.notices.content))!=='483a60b6746aa2390320d37550aae4977680875a2ab991facf4f4716d8730068')throw Error('Approved frozen channel bytes differ');
   // Validate the entire canonical schema using the exact host verifier.
   const sig=sign(null,rt.channelContent(bundle.channel),k).toString('base64');
   rt.verifyChannel(Buffer.from(JSON.stringify({...bundle.channel,signature:sig})+'\n'));
