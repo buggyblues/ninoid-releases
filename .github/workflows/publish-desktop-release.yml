@@ -58,27 +58,37 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           APPROVED_NOTES_HASH: ${{ inputs.notes }}
           RELEASE_NOTES: |-
-            ## What's new in Ninoid 0.1.46
-            - Share canvas cards across pages, track revisions, and send copies or references between canvases.
-            - Hand off work between Bots, compare their results visually, and reuse project workflows and plugins.
-            - Manage computers, workspaces, and hosted Bot sessions from a unified directory.
-            - Create editable pixel scenes and reusable asset kits; review playtests with frame-linked feedback.
-            - Use updated image tools, workspace scripts, and corrected OpenAI 4K image presets.
-            - Smaller macOS downloads and more reliable Windows local project startup.
-            
-            ## Downloads
-            - macOS (Apple Silicon and Intel): signed and notarized DMG.
-            - Windows x64 (Unsigned): native acceptance-tested archive; Windows may display a security warning.
-            - Linux x64: native acceptance-tested portable archive.
-            
-            This beta is a manual download. Core desktop workflows passed native acceptance on all four platforms. Choose the download for your operating system and architecture.
+            ## What's new in Ninoid 0.1.47
+
+            - Browse Community and creator profiles in a masonry feed. Swipe through games in Play, or try the three built-in games when the feed is empty.
+            - Find friends as you type, jump to your first unread message and reply with text or files.
+            - Open a shop and list downloads, services or physical goods. Choose options before checkout and track deliveries, reviews and refunds in Orders.
+
+            ## Improved
+
+            - Move between Projects, Studio and Community with one sign-in. Manage your profile, preferences and cloud computers in Settings.
+            - Start a project from a Studio template. The canvas opens while tools install in the background.
+            - Drop files into a Bot conversation and preview a document alongside your draft.
+
+            ## Fixed
+
+            - Open your local project library even when the account service is offline.
+            - Resume your original action after signing in, including creating a cloud project.
+
+            ## Downloads and compatibility
+
+            - macOS on Apple Silicon and Intel. Both disk images are signed and notarized.
+            - Windows x64 (Unsigned). The archive passed native acceptance tests. Windows may show a security warning.
+            - Linux x64. Download the portable archive.
+
+            This beta requires a manual download. Online features depend on service availability. Wallet top-ups are currently unavailable.
           ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
           PUBLIC_RELEASE_APPROVED: ${{ inputs.public_release_approved }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(e.RUN_ID!=="52460464431"||e.EXPECTED_MANIFEST!=="dd70a4c8a5df62ef37b103959bff6003f8d26358a63d87dbde30a0952ca00bd8"||e.RELEASE_TAG!=="v0.1.46-beta.20261229"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="cd0f916202d0b06ac68fb014d9ef3999290f1f22d5490f33287d95177b8b4093"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="cd0f916202d0b06ac68fb014d9ef3999290f1f22d5490f33287d95177b8b4093")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
+          node -e 'const e=process.env;if(e.RUN_ID!=="52591456105"||e.EXPECTED_MANIFEST!=="93c1cf6ed9c9469012bd6c02b99b8602b0a44eb0c43144e6937ebff4c3c3fc26"||e.RELEASE_TAG!=="v0.1.47-beta.20261229"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="24ee9dccff4594fda04a4cc487eac5923c401ab56c553b1b719fda267a6f6ed2"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="24ee9dccff4594fda04a4cc487eac5923c401ab56c553b1b719fda267a6f6ed2")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
       - name: Fetch exact approved private snapshot
-        run: node tools/fetch-source.mjs --main-only --approved-main-hash 24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash f787dbc48995b2442a78ca072495624ed20d8cd7ee5448b7a7d7c06570ca425f
       - name: Authenticate and reconcile approved candidate
         working-directory: source
         env:
@@ -88,30 +98,40 @@ jobs:
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_NOTES: |-
-            ## What's new in Ninoid 0.1.46
-            - Share canvas cards across pages, track revisions, and send copies or references between canvases.
-            - Hand off work between Bots, compare their results visually, and reuse project workflows and plugins.
-            - Manage computers, workspaces, and hosted Bot sessions from a unified directory.
-            - Create editable pixel scenes and reusable asset kits; review playtests with frame-linked feedback.
-            - Use updated image tools, workspace scripts, and corrected OpenAI 4K image presets.
-            - Smaller macOS downloads and more reliable Windows local project startup.
-            
-            ## Downloads
-            - macOS (Apple Silicon and Intel): signed and notarized DMG.
-            - Windows x64 (Unsigned): native acceptance-tested archive; Windows may display a security warning.
-            - Linux x64: native acceptance-tested portable archive.
-            
-            This beta is a manual download. Core desktop workflows passed native acceptance on all four platforms. Choose the download for your operating system and architecture.
+            ## What's new in Ninoid 0.1.47
+
+            - Browse Community and creator profiles in a masonry feed. Swipe through games in Play, or try the three built-in games when the feed is empty.
+            - Find friends as you type, jump to your first unread message and reply with text or files.
+            - Open a shop and list downloads, services or physical goods. Choose options before checkout and track deliveries, reviews and refunds in Orders.
+
+            ## Improved
+
+            - Move between Projects, Studio and Community with one sign-in. Manage your profile, preferences and cloud computers in Settings.
+            - Start a project from a Studio template. The canvas opens while tools install in the background.
+            - Drop files into a Bot conversation and preview a document alongside your draft.
+
+            ## Fixed
+
+            - Open your local project library even when the account service is offline.
+            - Resume your original action after signing in, including creating a cloud project.
+
+            ## Downloads and compatibility
+
+            - macOS on Apple Silicon and Intel. Both disk images are signed and notarized.
+            - Windows x64 (Unsigned). The archive passed native acceptance tests. Windows may show a security warning.
+            - Linux x64. Download the portable archive.
+
+            This beta requires a manual download. Online features depend on service availability. Wallet top-ups are currently unavailable.
           ALLOW_UNSIGNED_WINDOWS: ${{ inputs.allow_unsigned_windows }}
         shell: bash
         run: |
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
           printf '::add-mask::%s\n' "$source_sha"
-          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "24b3648e55bd3dbf2efa22ee33dd741eba7fa37cbb34e99ef7d9a66e1fd34f49"
+          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "f787dbc48995b2442a78ca072495624ed20d8cd7ee5448b7a7d7c06570ca425f"
           # Bind this exact successful reconciliation controller to its approved run.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/approved-candidate-run.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52460464431||r.head_sha!=="960815907491a49066899edf60d0566dbabba6c5"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52591456105||r.head_sha!=="5f895c30ba0d4fad6a8be31cc2570f49d5b2b123"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
           EXPECTED_SOURCE="$source_sha" ../tools/approve-candidate.sh
       - name: Publish verified assets to the release repository
         working-directory: source
