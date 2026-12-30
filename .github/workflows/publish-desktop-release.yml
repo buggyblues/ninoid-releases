@@ -63,17 +63,12 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           APPROVED_NOTES_HASH: ${{ inputs.notes }}
           RELEASE_NOTES: |-
-            ## What's new in Ninoid 0.1.48
+            ## What's new in Ninoid 0.1.50
 
-            - Browse posts and published works from the same creator profile. Swipe through images or browse with the arrow keys. Choose a version and name your own private cloud copy.
-            - Preview a post with images, a game or a published work before sharing it. Drag up or down to switch full-screen games in Play.
-            - Send a post or a specific version of a work in a conversation. Each chat keeps its own unsent draft.
-            - Invite friends to a private space, change their access and see who can edit.
-
-            ## Purchases and account
-
-            - Check delivery terms, renewal options and the remaining balance before paying. Open a receipt to download a purchase, write a review or track a refund.
-            - Download purchased files after the seller removes a listing. The available balance now excludes frozen coins.
+            - Sellers can attach a separate download to each edition. Buyers see the selected edition, its contents, the price and their remaining balance at checkout. Orders keep the purchased file even if the seller replaces it later.
+            - Choose a phone, portrait, square or landscape frame for an uploaded game and preview it before posting.
+            - Swipe over the caption to switch full-screen games. Clear the screen to use that space for game controls.
+            - The discovery feed keeps its columns aligned as you resize the window.
 
             ## Downloads and compatibility
 
@@ -86,9 +81,9 @@ jobs:
           PUBLIC_RELEASE_APPROVED: ${{ inputs.public_release_approved }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(e.RUN_ID!=="52631915625"||e.EXPECTED_MANIFEST!=="73e18b603d9910d98f5d1aee2be4829434ecbc12add0033d43f56b5c42365643"||e.RELEASE_TAG!=="v0.1.48-beta.20261230"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="bb2e05c0d34fc14cdfe4ccc8ec1e45dd2f84cf9a54f9ccf9bc3c7e8197f759d9"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="bb2e05c0d34fc14cdfe4ccc8ec1e45dd2f84cf9a54f9ccf9bc3c7e8197f759d9")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
+          node -e 'const e=process.env;if(e.RUN_ID!=="52663399049"||e.EXPECTED_MANIFEST!=="90881549d7c3585dd94498f5c853b543e6c7d07d504801db2c8140bd9c3ce781"||e.RELEASE_TAG!=="v0.1.50-beta.20261230"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="b1de4995a57fef2a3dbddf0843242132f2c06f80d154834b610457ba37dff6ef"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="b1de4995a57fef2a3dbddf0843242132f2c06f80d154834b610457ba37dff6ef")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
       - name: Fetch exact approved private snapshot
-        run: node tools/fetch-source.mjs --main-only --approved-main-hash 1fb8337ccec045ade0568ec6fa4cdd4c0ba4322f62c0c89686567771405cf814
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
       - name: Authenticate and reconcile approved candidate
         working-directory: source
         env:
@@ -98,17 +93,12 @@ jobs:
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_NOTES: |-
-            ## What's new in Ninoid 0.1.48
+            ## What's new in Ninoid 0.1.50
 
-            - Browse posts and published works from the same creator profile. Swipe through images or browse with the arrow keys. Choose a version and name your own private cloud copy.
-            - Preview a post with images, a game or a published work before sharing it. Drag up or down to switch full-screen games in Play.
-            - Send a post or a specific version of a work in a conversation. Each chat keeps its own unsent draft.
-            - Invite friends to a private space, change their access and see who can edit.
-
-            ## Purchases and account
-
-            - Check delivery terms, renewal options and the remaining balance before paying. Open a receipt to download a purchase, write a review or track a refund.
-            - Download purchased files after the seller removes a listing. The available balance now excludes frozen coins.
+            - Sellers can attach a separate download to each edition. Buyers see the selected edition, its contents, the price and their remaining balance at checkout. Orders keep the purchased file even if the seller replaces it later.
+            - Choose a phone, portrait, square or landscape frame for an uploaded game and preview it before posting.
+            - Swipe over the caption to switch full-screen games. Clear the screen to use that space for game controls.
+            - The discovery feed keeps its columns aligned as you resize the window.
 
             ## Downloads and compatibility
 
@@ -123,10 +113,10 @@ jobs:
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
           printf '::add-mask::%s\n' "$source_sha"
-          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "1fb8337ccec045ade0568ec6fa4cdd4c0ba4322f62c0c89686567771405cf814"
+          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba"
           # Bind this exact successful reconciliation controller to its approved run.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/approved-candidate-run.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52631915625||r.head_sha!=="e7a57fde8b31e78d3c3f14ddf248a8aca2135602"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52663399049||r.head_sha!=="22c41181117a71db561f7b8b139922d6c0ed52fc"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
           EXPECTED_SOURCE="$source_sha" ../tools/approve-candidate.sh
       - name: Publish verified assets to the release repository
         working-directory: source
