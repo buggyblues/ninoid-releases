@@ -97,7 +97,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9d734ab6a8a31bf7e53116ff1e5ac9dbf5060bcd46da854630c14e2ce9223593
         fi
     - name: Prepare isolated generated catalog review
       id: regenerate_catalog
@@ -279,7 +279,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9d734ab6a8a31bf7e53116ff1e5ac9dbf5060bcd46da854630c14e2ce9223593
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -423,7 +423,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9d734ab6a8a31bf7e53116ff1e5ac9dbf5060bcd46da854630c14e2ce9223593
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -906,7 +906,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9d734ab6a8a31bf7e53116ff1e5ac9dbf5060bcd46da854630c14e2ce9223593
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: ${{ !inputs.windows_recovery_only }}
@@ -1065,7 +1065,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9d734ab6a8a31bf7e53116ff1e5ac9dbf5060bcd46da854630c14e2ce9223593
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
