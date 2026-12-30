@@ -63,22 +63,17 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           APPROVED_NOTES_HASH: ${{ inputs.notes }}
           RELEASE_NOTES: |-
-            ## What's new in Ninoid 0.1.47
+            ## What's new in Ninoid 0.1.48
 
-            - Browse Community and creator profiles in a masonry feed. Swipe through games in Play, or try the three built-in games when the feed is empty.
-            - Find friends as you type, jump to your first unread message and reply with text or files.
-            - Open a shop and list downloads, services or physical goods. Choose options before checkout and track deliveries, reviews and refunds in Orders.
+            - Browse posts and published works from the same creator profile. Swipe through images or browse with the arrow keys. Choose a version and name your own private cloud copy.
+            - Preview a post with images, a game or a published work before sharing it. Drag up or down to switch full-screen games in Play.
+            - Send a post or a specific version of a work in a conversation. Each chat keeps its own unsent draft.
+            - Invite friends to a private space, change their access and see who can edit.
 
-            ## Improved
+            ## Purchases and account
 
-            - Move between Projects, Studio and Community with one sign-in. Manage your profile, preferences and cloud computers in Settings.
-            - Start a project from a Studio template. The canvas opens while tools install in the background.
-            - Drop files into a Bot conversation and preview a document alongside your draft.
-
-            ## Fixed
-
-            - Open your local project library even when the account service is offline.
-            - Resume your original action after signing in, including creating a cloud project.
+            - Check delivery terms, renewal options and the remaining balance before paying. Open a receipt to download a purchase, write a review or track a refund.
+            - Download purchased files after the seller removes a listing. The available balance now excludes frozen coins.
 
             ## Downloads and compatibility
 
@@ -91,9 +86,9 @@ jobs:
           PUBLIC_RELEASE_APPROVED: ${{ inputs.public_release_approved }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(e.RUN_ID!=="52591456105"||e.EXPECTED_MANIFEST!=="93c1cf6ed9c9469012bd6c02b99b8602b0a44eb0c43144e6937ebff4c3c3fc26"||e.RELEASE_TAG!=="v0.1.47-beta.20261229"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="24ee9dccff4594fda04a4cc487eac5923c401ab56c553b1b719fda267a6f6ed2"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="24ee9dccff4594fda04a4cc487eac5923c401ab56c553b1b719fda267a6f6ed2")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
+          node -e 'const e=process.env;if(e.RUN_ID!=="52631915625"||e.EXPECTED_MANIFEST!=="73e18b603d9910d98f5d1aee2be4829434ecbc12add0033d43f56b5c42365643"||e.RELEASE_TAG!=="v0.1.48-beta.20261230"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="bb2e05c0d34fc14cdfe4ccc8ec1e45dd2f84cf9a54f9ccf9bc3c7e8197f759d9"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="bb2e05c0d34fc14cdfe4ccc8ec1e45dd2f84cf9a54f9ccf9bc3c7e8197f759d9")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
       - name: Fetch exact approved private snapshot
-        run: node tools/fetch-source.mjs --main-only --approved-main-hash f787dbc48995b2442a78ca072495624ed20d8cd7ee5448b7a7d7c06570ca425f
+        run: node tools/fetch-source.mjs --main-only --approved-main-hash 1fb8337ccec045ade0568ec6fa4cdd4c0ba4322f62c0c89686567771405cf814
       - name: Authenticate and reconcile approved candidate
         working-directory: source
         env:
@@ -103,22 +98,17 @@ jobs:
           EXPECTED_MANIFEST: ${{ inputs.manifest_sha256 }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_NOTES: |-
-            ## What's new in Ninoid 0.1.47
+            ## What's new in Ninoid 0.1.48
 
-            - Browse Community and creator profiles in a masonry feed. Swipe through games in Play, or try the three built-in games when the feed is empty.
-            - Find friends as you type, jump to your first unread message and reply with text or files.
-            - Open a shop and list downloads, services or physical goods. Choose options before checkout and track deliveries, reviews and refunds in Orders.
+            - Browse posts and published works from the same creator profile. Swipe through images or browse with the arrow keys. Choose a version and name your own private cloud copy.
+            - Preview a post with images, a game or a published work before sharing it. Drag up or down to switch full-screen games in Play.
+            - Send a post or a specific version of a work in a conversation. Each chat keeps its own unsent draft.
+            - Invite friends to a private space, change their access and see who can edit.
 
-            ## Improved
+            ## Purchases and account
 
-            - Move between Projects, Studio and Community with one sign-in. Manage your profile, preferences and cloud computers in Settings.
-            - Start a project from a Studio template. The canvas opens while tools install in the background.
-            - Drop files into a Bot conversation and preview a document alongside your draft.
-
-            ## Fixed
-
-            - Open your local project library even when the account service is offline.
-            - Resume your original action after signing in, including creating a cloud project.
+            - Check delivery terms, renewal options and the remaining balance before paying. Open a receipt to download a purchase, write a review or track a refund.
+            - Download purchased files after the seller removes a listing. The available balance now excludes frozen coins.
 
             ## Downloads and compatibility
 
@@ -133,10 +123,10 @@ jobs:
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
           printf '::add-mask::%s\n' "$source_sha"
-          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "f787dbc48995b2442a78ca072495624ed20d8cd7ee5448b7a7d7c06570ca425f"
+          test "$(printf '%s' "$source_sha" | sha256sum | cut -d' ' -f1)" = "1fb8337ccec045ade0568ec6fa4cdd4c0ba4322f62c0c89686567771405cf814"
           # Bind this exact successful reconciliation controller to its approved run.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/approved-candidate-run.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52591456105||r.head_sha!=="5f895c30ba0d4fad6a8be31cc2570f49d5b2b123"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/approved-candidate-run.json");if(r.id!==52631915625||r.head_sha!=="e7a57fde8b31e78d3c3f14ddf248a8aca2135602"||r.conclusion!=="success"||r.path!==".github/workflows/desktop-candidate.yml"||r.event!=="workflow_dispatch"||r.head_branch!=="main")throw Error("Candidate identity mismatch")'
           EXPECTED_SOURCE="$source_sha" ../tools/approve-candidate.sh
       - name: Publish verified assets to the release repository
         working-directory: source

@@ -3,21 +3,21 @@ import { createHash } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
 export const repo = 'buggyblues/ninoid-releases';
-export const tag = 'v0.1.47-beta.20261229';
-export const candidate = '52591456105';
-export const expectedManifest = '93c1cf6ed9c9469012bd6c02b99b8602b0a44eb0c43144e6937ebff4c3c3fc26';
-export const notesHash = '24ee9dccff4594fda04a4cc487eac5923c401ab56c553b1b719fda267a6f6ed2';
+export const tag = 'v0.1.48-beta.20261230';
+export const candidate = '52631915625';
+export const expectedManifest = '73e18b603d9910d98f5d1aee2be4829434ecbc12add0033d43f56b5c42365643';
+export const notesHash = 'bb2e05c0d34fc14cdfe4ccc8ec1e45dd2f84cf9a54f9ccf9bc3c7e8197f759d9';
 export const sha = input => createHash('sha256').update(input).digest('hex');
 
 export const files = [
-  {name: 'Ninoid-0.1.47-darwin-arm64.dmg', size: 135128126,
-   digest: 'sha256:377d4d6b851b969d71c9d536f1c6aed769abf411d223e3331021c31499dd611f'},
-  {name: 'Ninoid-0.1.47-darwin-x64.dmg', size: 146832846,
-   digest: 'sha256:3bb438e0f7c869dcbeaea80a4ba29acca248cc25f46c51c4ea62e51c17a5fdcb'},
-  {name: 'Ninoid-0.1.47-win32-x64-UNSIGNED.7z', size: 128071231,
-   digest: 'sha256:9ff71263809b257dd231aaae4192be9bdd473e49ea7006bd2ae67e2a5a8631f4'},
-  {name: 'Ninoid-0.1.47-linux-x64.tar.xz', size: 124917120,
-   digest: 'sha256:4d105fb586cec446833749d0bc115b349ea60ea3226d63b931ff822d5d522935'},
+  {name: 'Ninoid-0.1.48-darwin-arm64.dmg', size: 135226450,
+   digest: 'sha256:49b972f4ea9f0911d491652b63955a957835ffef5fc27b2d85abfff773ff798e'},
+  {name: 'Ninoid-0.1.48-darwin-x64.dmg', size: 146809757,
+   digest: 'sha256:4b95f027a78e7309fab337a15fdf2e09bcee932c3977e009438303b694c43a56'},
+  {name: 'Ninoid-0.1.48-win32-x64-UNSIGNED.7z', size: 128086285,
+   digest: 'sha256:7cfcb5d3f23b361d21e04a643f03b2f8a76b24d126b71fd49658dac3d052b032'},
+  {name: 'Ninoid-0.1.48-linux-x64.tar.xz', size: 124939872,
+   digest: 'sha256:fbf5571531e7c24048977537c946a0b9302d8f1a8e9d1ca2a265f97e6cffc707'},
 ];
 export const sums = files.map(f => f.digest.slice(7) + '  ' + f.name + '\n').join('');
 const inventory = [...files, {name: 'SHA256SUMS', size: Buffer.byteLength(sums), digest: 'sha256:' + sha(sums)}];
