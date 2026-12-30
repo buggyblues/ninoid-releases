@@ -97,7 +97,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
         fi
     - name: Prepare isolated generated catalog review
       id: regenerate_catalog
@@ -215,7 +215,7 @@ jobs:
           private_stage "Windows probe syntax" node --check "$RUNNER_TEMP/native-probe-check/desktop-local-smoke.mjs"
         fi
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
-          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="43e66e685594b82e08886e31ad8ed2f0a725f66dae11c552c6ffa3791f5b0bdf"||p.tag!=="plugins-0.1.50-53acb1f1b0026874"||p.assets.length!==70||p.sequence!==15||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="8cc522c611b8887e0513278d35813e81b08ddc827636916705e3257a1901bc17")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
+          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="8f0403128898979ee86d6797bb700990abe378b316fc527287017714f19e799b"||p.tag!=="plugins-0.1.51-ce5f586f3d9fe19c"||p.assets.length!==70||p.sequence!==16||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="0b453b7dce95b736ebcd9cb911e38ba7a19f6ff5f3d54cf55048a1c4f9904fb5")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
         fi
         mkdir -p release-lock
         cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
@@ -279,7 +279,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -423,7 +423,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -906,7 +906,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: ${{ !inputs.windows_recovery_only }}
@@ -1065,7 +1065,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
+          node tools/fetch-source.mjs --main-only --approved-main-hash 9136d7936e7d9bb460632c750885db7ef34e4a8b45f4e5fcce53b551f010d453
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -1118,7 +1118,7 @@ jobs:
       run: |-
         node tools/desktop-release/manifest.mjs candidate approval
         node -e 'if(require("./approval/manifest.json").source!==require("node:child_process").execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())process.exit(1)'
-        node -e 'const m=require("./approval/manifest.json"); if(!${{ inputs.windows_recovery_only }}&&(m.version!=="0.1.50"||m.publishable!==false||m.assets.filter(a=>!a.ready&&a.platform==="win32-x64"&&a.verification==="native-p0-unsigned").length!==1||m.assets.filter(a=>a.ready).length!==3))throw Error("Native candidate verification mismatch"); console.log(JSON.stringify({version:m.version,publishable:m.publishable,assets:m.assets.map(a=>({platform:a.platform,bytes:a.bytes,sha256:a.sha256,verification:a.verification,ready:a.ready}))}))'
+        node -e 'const m=require("./approval/manifest.json"); if(!${{ inputs.windows_recovery_only }}&&(m.version!=="0.1.51"||m.publishable!==false||m.assets.filter(a=>!a.ready&&a.platform==="win32-x64"&&a.verification==="native-p0-unsigned").length!==1||m.assets.filter(a=>a.ready).length!==3))throw Error("Native candidate verification mismatch"); console.log(JSON.stringify({version:m.version,publishable:m.publishable,assets:m.assets.map(a=>({platform:a.platform,bytes:a.bytes,sha256:a.sha256,verification:a.verification,ready:a.ready}))}))'
     - name: Seal candidate data before artifact upload
       env:
         NINOID_BUNDLE_KEY: ${{ secrets.NINOID_BUNDLE_KEY }}
