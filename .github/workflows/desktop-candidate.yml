@@ -56,7 +56,7 @@ jobs:
         test "${{ inputs.diagnostic_only }}" = "false"
         test "${{ inputs.diagnostic_linux_only }}" = "false"
         test "${{ inputs.diagnostic_native_patch }}" = "false"
-    - name: Guard isolated 0.1.46 native repair
+    - name: Guard isolated 0.1.51 native repair
       working-directory: .
       if: ${{ inputs.native_repair_only }}
       run: |
@@ -95,7 +95,7 @@ jobs:
         elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --native-repair-046
+          node tools/fetch-source.mjs --native-repair-051
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
@@ -204,6 +204,9 @@ jobs:
         }
         private_stage "Package manager" npm install -g pnpm@10.33.0
         private_stage "Frozen dependencies" pnpm install --frozen-lockfile
+        if [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
+          private_stage "Local project creation regression" pnpm exec vitest run apps/desktop/src/rpc/template.test.ts apps/desktop/src/project-library-mcp.test.ts
+        fi
         private_stage "Source plugin lock" pnpm plugin:check
         private_stage "Plugin build cache" pnpm plugin:artifacts --build-cache
         private_stage "Desktop distribution policy" pnpm desktop:plugins check
@@ -223,7 +226,7 @@ jobs:
         git rev-parse HEAD > release-lock/SOURCE
     - name: Seal bounded preflight failure diagnostics
       id: seal_freeze_diagnostic
-      if: failure() && inputs.preflight_only && !inputs.diagnostic_only && steps.freeze_validate.outcome == 'failure'
+      if: failure() && (inputs.preflight_only || inputs.native_repair_only) && !inputs.diagnostic_only && steps.freeze_validate.outcome == 'failure'
       run: node ../tools/seal-build-diagnostic.mjs "$RUNNER_TEMP/ninoid-private-stage.log" "diagnostic-output/freeze/bundle.enc"
     - name: Upload only encrypted preflight diagnostic envelope
       if: failure() && steps.seal_freeze_diagnostic.outcome == 'success'
@@ -277,7 +280,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --native-repair-046
+          node tools/fetch-source.mjs --native-repair-051
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
@@ -421,7 +424,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --native-repair-046
+          node tools/fetch-source.mjs --native-repair-051
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
@@ -904,7 +907,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --native-repair-046
+          node tools/fetch-source.mjs --native-repair-051
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
@@ -1063,7 +1066,7 @@ jobs:
         if [[ "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --native-repair-046
+          node tools/fetch-source.mjs --native-repair-051
         else
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
@@ -1291,7 +1294,7 @@ jobs:
   workflow_dispatch:
     inputs:
       native_repair_only:
-        description: Verify the exact authorized 0.1.46 private repair snapshot; never publish
+        description: Verify the exact authorized 0.1.51 private repair snapshot; never publish
         type: boolean
         default: false
         required: true
