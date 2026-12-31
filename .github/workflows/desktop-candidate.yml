@@ -93,7 +93,7 @@ jobs:
         elif [[ "${{ inputs.regenerate_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only --approved-main-hash f14ddb6fb2bbc99b8bbd54ef3d3b7f919b3ad198357636537575edbd69f07033
         elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --main-only --approved-main-hash 207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9
+          node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
@@ -147,7 +147,7 @@ jobs:
       id: prepare_channel_review
       if: ${{ inputs.channel_review_only }}
       env:
-        NINOID_CHANNEL_SOURCE_HASH: "207fa9c9449f98836eb2518ada56343ba8e8fbe4a7024dab26576078bd6bb5a9"
+        NINOID_CHANNEL_SOURCE_HASH: "76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91"
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
