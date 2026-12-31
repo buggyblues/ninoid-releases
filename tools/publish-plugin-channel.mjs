@@ -58,7 +58,7 @@ try {
   if(rt.pluginPublicKey!==expectedKey||rt.pluginRepository!==repo||!rt.channelContent(bundle.channel).equals(decode64(bundle.signingContent)))throw Error('Canonical review mismatch');
   if(rt.pluginTag(bundle.channel)!==tag)throw Error('Approved inventory tag mismatch');
   // Bind the user-approved frozen 0.1.51 inventory, origin history, and notices before signing.
-  if(tag!=='plugins-0.1.51-ce5f586f3d9fe19c'||bundle.channel.assets.length!==70||bundle.channel.sequence!==16||sha(rt.channelContent(bundle.channel))!=='0b453b7dce95b736ebcd9cb911e38ba7a19f6ff5f3d54cf55048a1c4f9904fb5'||sha(decode64(bundle.notices.content))!=='483a60b6746aa2390320d37550aae4977680875a2ab991facf4f4716d8730068')throw Error('Approved frozen channel bytes differ');
+  if(tag!=='plugins-0.1.51-51bf0d0b35867e47'||bundle.channel.assets.length!==70||bundle.channel.sequence!==17||sha(rt.channelContent(bundle.channel))!=='a865bd03d8351d4a0432382a9aa859eee0b34e25f0bbeee98b2c89ed90ab21f0'||sha(decode64(bundle.notices.content))!=='483a60b6746aa2390320d37550aae4977680875a2ab991facf4f4716d8730068')throw Error('Approved frozen channel bytes differ');
   // Validate the entire canonical schema using the exact host verifier.
   const sig=sign(null,rt.channelContent(bundle.channel),k).toString('base64');
   rt.verifyChannel(Buffer.from(JSON.stringify({...bundle.channel,signature:sig})+'\n'));
