@@ -206,6 +206,7 @@ jobs:
         private_stage "Frozen dependencies" pnpm install --frozen-lockfile
         if [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           private_stage "Local project creation regression" pnpm exec vitest run apps/desktop/src/rpc/template.test.ts apps/desktop/src/project-library-mcp.test.ts
+          private_stage "Migration journal recovery regression" pnpm exec vitest run packages/workspace/src/store/migrations/database.test.ts
         fi
         private_stage "Source plugin lock" pnpm plugin:check
         private_stage "Plugin build cache" pnpm plugin:artifacts --build-cache
