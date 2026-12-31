@@ -97,7 +97,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 6a80b06b2425ef9c1a9a5e87dd6df0ad56b31d6ef637a25be1b4fdbadb004ef4
+          node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
     - name: Prepare isolated generated catalog review
       id: regenerate_catalog
@@ -215,7 +215,7 @@ jobs:
           private_stage "Windows probe syntax" node --check "$RUNNER_TEMP/native-probe-check/desktop-local-smoke.mjs"
         fi
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
-          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="8f0403128898979ee86d6797bb700990abe378b316fc527287017714f19e799b"||p.tag!=="plugins-0.1.51-ce5f586f3d9fe19c"||p.assets.length!==70||p.sequence!==16||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="0b453b7dce95b736ebcd9cb911e38ba7a19f6ff5f3d54cf55048a1c4f9904fb5")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
+          private_stage "Exact approved channel identity" node --input-type=module -e 'import {readFileSync} from "node:fs"; import {createHash} from "node:crypto"; const bytes=readFileSync(process.argv[1]); const {signature,...p}=JSON.parse(bytes); const hash=b=>createHash("sha256").update(b).digest("hex"); if(hash(bytes)!=="6c4be465b75865f9d8dc118cb38ffb8769dda7162337695783091bf60b08dd50"||p.tag!=="plugins-0.1.51-51bf0d0b35867e47"||p.assets.length!==70||p.sequence!==17||hash(Buffer.from("ninoid.plugin-catalog.v1\n"+JSON.stringify(p)))!=="a865bd03d8351d4a0432382a9aa859eee0b34e25f0bbeee98b2c89ed90ab21f0")throw Error("Unapproved channel snapshot");' apps/desktop/plugins.lock.json
         fi
         mkdir -p release-lock
         cp apps/desktop/plugins.lock.json release-lock/plugins.lock.json
@@ -279,7 +279,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 6a80b06b2425ef9c1a9a5e87dd6df0ad56b31d6ef637a25be1b4fdbadb004ef4
+          node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -423,7 +423,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 6a80b06b2425ef9c1a9a5e87dd6df0ad56b31d6ef637a25be1b4fdbadb004ef4
+          node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
@@ -906,7 +906,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 6a80b06b2425ef9c1a9a5e87dd6df0ad56b31d6ef637a25be1b4fdbadb004ef4
+          node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       if: ${{ !inputs.windows_recovery_only }}
@@ -1065,7 +1065,7 @@ jobs:
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --native-repair-046
         else
-          node tools/fetch-source.mjs --main-only --approved-main-hash 6a80b06b2425ef9c1a9a5e87dd6df0ad56b31d6ef637a25be1b4fdbadb004ef4
+          node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         fi
     - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
       with:
