@@ -91,7 +91,7 @@ jobs:
         elif [[ "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only
         elif [[ "${{ inputs.regenerate_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --footer-review-051
+          node tools/fetch-source.mjs --main-only --approved-main-hash e3d14564404209a8157972f055204864b4a32a0ab4cd0b732bdcaf9c41d67690
         elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
@@ -103,7 +103,7 @@ jobs:
       id: regenerate_catalog
       if: ${{ inputs.regenerate_only }}
       env:
-        NINOID_REGEN_SOURCE_HASH: "c6d63578b8ab13c184548508cabb58a3e0a3ce704722925b89d738b6a2e5ac45"
+        NINOID_REGEN_SOURCE_HASH: "e3d14564404209a8157972f055204864b4a32a0ab4cd0b732bdcaf9c41d67690"
       run: |
         set -euo pipefail
         if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL npm install -g pnpm@10.33.0 > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
