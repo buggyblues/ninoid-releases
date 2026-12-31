@@ -67,8 +67,8 @@ try {
   }
   if(footerReview){
     stage = 'approved isolated footer review identity';
-    const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-layout-rebased-20261231'],auth).split(/\s+/)[0];
-    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='4c029adfb7f8b34667c1d9d83047c16df426b8a78b914363f265db45679be37b') throw Error('Footer review branch changed');
+    const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-layout-current-20261231'],auth).split(/\s+/)[0];
+    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='4cc6d63578b8ab13c184548508cabb58a3e0a3ce704722925b89d738b6a2e5ac45') throw Error('Footer review branch changed');
     sha=actual;
   }
   if(mainOnly){

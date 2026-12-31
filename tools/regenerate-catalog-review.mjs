@@ -60,7 +60,7 @@ for(let i=0;!r.ok&&i<4;i++){
   const owners=[];
   for(const name of m[1].split(', ')){
     const [id,version]=name.split('@'), f=manifests.get(id);
-    if(id!=='ninoid.nino'||version!=='0.2.27'||!f||bumped.has(id))throw Error('Unexpected immutable plugin version conflict outside Nino layout scope');
+    if(!f||bumped.has(id)||(id==='ninoid.nino'&&version!=='0.2.27'))throw Error('Unsupported or repeated immutable plugin version conflict');
     const current=JSON.parse(readFileSync(f.path,'utf8'));
     if(current.version!==version||!locked.some(p=>p.id===id&&p.version===version))throw Error('Unexpected plugin version conflict');
     syncCompanionVersion(f.owner,current,version.replace(/\d+$/,n=>String(Number(n)+1)));
@@ -69,7 +69,7 @@ for(let i=0;!r.ok&&i<4;i++){
   r=run(['plugin:pack','--patch',owners.join(',')]);
 }
 if(!r.ok)throw Error('Catalog generation did not converge');
-if(bumped.size!==1||!bumped.has('ninoid.nino'))throw Error('Expected exactly one Nino patch version');
+if(!bumped.has('ninoid.nino'))throw Error('Expected the Nino layout patch version');
 const check=run(['plugin:check']);if(!check.ok)throw Error('Generated source catalog failed strict verification');
 const policy=run(['desktop:plugins','check']);if(!policy.ok)throw Error('Desktop plugin distribution policy failed');
 const changes=git('diff','--name-only','-z','HEAD').split('\0').filter(Boolean);
