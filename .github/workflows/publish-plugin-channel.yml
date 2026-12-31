@@ -52,7 +52,7 @@ jobs:
           EXPECTED_UPLOAD_BYTES: ${{ inputs.upload_bytes }}
         run: |
           set -euo pipefail
-          node -e 'const e=process.env;if(e.APPROVED_SOURCE_HASH!=="3467f6094b33fa5a54712ea2a2723015bbc7258312f8f3d0fd81f25e5e5428f0"||e.EXPECTED_CHANNEL_TAG!=="plugins-0.1.51-ce5f586f3d9fe19c"||e.EXPECTED_NEW_ARCHIVES!=="0"||e.EXPECTED_UPLOAD_BYTES!=="0"||!/^(?:v[0-9]+\.[0-9]+\.[0-9]+(?:-r[0-9]+)?|plugins-[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{16})$/.test(e.EXPECTED_CHANNEL_TAG)||! /^(0|[1-9][0-9]{0,3})$/.test(e.EXPECTED_NEW_ARCHIVES)||! /^(0|[1-9][0-9]{0,11})$/.test(e.EXPECTED_UPLOAD_BYTES))throw Error("Invalid or unapproved freeze");console.log("Exact approved freeze guard passed")'
+          node -e 'const e=process.env;if(e.APPROVED_SOURCE_HASH!=="76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91"||e.EXPECTED_CHANNEL_TAG!=="plugins-0.1.51-51bf0d0b35867e47"||e.EXPECTED_NEW_ARCHIVES!=="20"||e.EXPECTED_UPLOAD_BYTES!=="40644584"||!/^(?:v[0-9]+\.[0-9]+\.[0-9]+(?:-r[0-9]+)?|plugins-[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{16})$/.test(e.EXPECTED_CHANNEL_TAG)||! /^(0|[1-9][0-9]{0,3})$/.test(e.EXPECTED_NEW_ARCHIVES)||! /^(0|[1-9][0-9]{0,11})$/.test(e.EXPECTED_UPLOAD_BYTES))throw Error("Invalid or unapproved freeze");console.log("Exact approved freeze guard passed")'
       - name: Fetch exact approved private main without history
         env:
           APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
@@ -128,7 +128,7 @@ jobs:
           APPROVED_SOURCE_HASH: ${{ inputs.source_sha256 }}
         run: |
           set -euo pipefail
-          test "$APPROVED_SOURCE_HASH" = "3467f6094b33fa5a54712ea2a2723015bbc7258312f8f3d0fd81f25e5e5428f0"
+          test "$APPROVED_SOURCE_HASH" = "76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91"
           node tools/fetch-source.mjs --main-only --approved-main-hash "$APPROVED_SOURCE_HASH"
       - name: Authenticate reviewed artifact and publish on fresh runner
         working-directory: source
