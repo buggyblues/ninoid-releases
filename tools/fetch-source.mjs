@@ -60,7 +60,7 @@ try {
   if(nativeRepair){
     stage = 'approved isolated native repair identity';
     const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-blank-template-p0-20261231'],auth).split(/\s+/)[0];
-    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='9628ed1b9f62264482118e8107db2d98d364af8c86e057de6899d8f597a3d70c') throw Error('Native repair branch changed');
+    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='0f86e2058a29b5dc5ede096cc639de0564235930bcd85f25bc9adbb4bc4819a0') throw Error('Native repair branch changed');
     sha=actual;
   }
   if(mainOnly){
