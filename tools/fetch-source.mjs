@@ -10,7 +10,7 @@ const installationId = '197907455';
 let sha = process.env.NINOID_SOURCE_SHA || '';
 const windowsDiagnostic = process.argv.includes('--windows-startup-diagnostic');
 const mainOnly = process.argv.includes('--main-only');
-const nativeRepair = process.argv.includes('--native-repair-046');
+const nativeRepair = process.argv.includes('--native-repair-051');
 const hashArg = process.argv.indexOf('--approved-main-hash');
 const approvedMainHash = hashArg < 0 ? '' : process.argv[hashArg + 1];
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -59,8 +59,8 @@ try {
   }
   if(nativeRepair){
     stage = 'approved isolated native repair identity';
-    const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-native-046-20261229'],auth).split(/\s+/)[0];
-    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='f52f4e584550c147073db604860f5ce1239c17434950f1656af03744109676b6') throw Error('Native repair branch changed');
+    const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-blank-template-p0-20261231'],auth).split(/\s+/)[0];
+    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='21caa89a86b00623ce9483050fae3a8e3c269b454fb6e3ff63d1cc8c319300f2') throw Error('Native repair branch changed');
     sha=actual;
   }
   if(mainOnly){
