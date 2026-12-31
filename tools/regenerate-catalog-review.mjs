@@ -19,23 +19,13 @@ function run(args) {
   if(p.error) throw p.error;
   return {ok:p.status===0,s};
 }
-// Review only: preserve every existing delivery category; restore the one previously approved on-demand optional plugin in the isolated review.
+// Footer scope: keep the complete existing Desktop delivery policy unchanged.
 const desktopPolicyPath='distribution/presets/desktop-core.json';
-const policyBefore=readFileSync(desktopPolicyPath,'utf8');
-const policyData=JSON.parse(policyBefore);
+const policyData=JSON.parse(readFileSync(desktopPolicyPath,'utf8'));
 const locked=JSON.parse(readFileSync('distribution/catalog/releases.lock.json','utf8')).releases;
-const expectedNew=['ninoid.plush-pattern'];
 const strategies=[...policyData.bundled,...policyData.preload,...policyData.onDemand];
 const lockedIds=locked.map(p=>p.id);
-const missing=lockedIds.filter(id=>!strategies.includes(id)).sort();
-if(new Set(strategies).size!==strategies.length||new Set(lockedIds).size!==lockedIds.length||strategies.some(id=>!lockedIds.includes(id))||JSON.stringify(missing)!==JSON.stringify(expectedNew))throw Error('Unexpected desktop delivery catalog; inspect before policy changes');
-const last=JSON.stringify(policyData.onDemand.at(-1));
-const marker='    '+last+'\n  ]';
-if(policyBefore.split(marker).length!==2)throw Error('Unexpected existing on-demand policy formatting');
-const policyAfter=policyBefore.replace(marker,'    '+last+',\n'+expectedNew.map(id=>'    '+JSON.stringify(id)).join(',\n')+'\n  ]');
-policyData.onDemand.push(...expectedNew);
-if(JSON.stringify(JSON.parse(policyAfter))!==JSON.stringify(policyData))throw Error('Policy change beyond exact new on-demand entries');
-writeFileSync(desktopPolicyPath,policyAfter);
+if(new Set(strategies).size!==strategies.length||new Set(lockedIds).size!==lockedIds.length||strategies.some(id=>!lockedIds.includes(id))||lockedIds.some(id=>!strategies.includes(id)))throw Error('Unexpected desktop delivery catalog; no policy change authorized');
 const manifests=new Map();
 for(const d of readdirSync('plugins',{withFileTypes:true})){
   if(!d.isDirectory()||!/^[-a-z0-9]+$/.test(d.name))continue;
@@ -70,7 +60,7 @@ for(let i=0;!r.ok&&i<4;i++){
   const owners=[];
   for(const name of m[1].split(', ')){
     const [id,version]=name.split('@'), f=manifests.get(id);
-    if(!f||bumped.has(id))throw Error('Unsupported or repeated immutable plugin version conflict');
+    if(id!=='ninoid.nino'||version!=='0.2.27'||!f||bumped.has(id))throw Error('Unexpected immutable plugin version conflict outside Nino layout scope');
     const current=JSON.parse(readFileSync(f.path,'utf8'));
     if(current.version!==version||!locked.some(p=>p.id===id&&p.version===version))throw Error('Unexpected plugin version conflict');
     syncCompanionVersion(f.owner,current,version.replace(/\d+$/,n=>String(Number(n)+1)));
@@ -79,11 +69,12 @@ for(let i=0;!r.ok&&i<4;i++){
   r=run(['plugin:pack','--patch',owners.join(',')]);
 }
 if(!r.ok)throw Error('Catalog generation did not converge');
+if(bumped.size!==1||!bumped.has('ninoid.nino'))throw Error('Expected exactly one Nino patch version');
 const check=run(['plugin:check']);if(!check.ok)throw Error('Generated source catalog failed strict verification');
 const policy=run(['desktop:plugins','check']);if(!policy.ok)throw Error('Desktop plugin distribution policy failed');
 const changes=git('diff','--name-only','-z','HEAD').split('\0').filter(Boolean);
 const untracked=git('ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean);
-const allowed=p=>/^plugins\/[a-z0-9-]+\/package\.json$/.test(p)||/^packages\/i18n\/locales\/(en|ja|ko|zh-CN|zh-TW)\/(official-plugins|official-examples|workbench-views)\.json$/.test(p)||p==='distribution/presets/desktop-core.json'||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
+const allowed=p=>/^plugins\/[a-z0-9-]+\/package\.json$/.test(p)||/^packages\/i18n\/locales\/(en|ja|ko|zh-CN|zh-TW)\/(official-plugins|official-examples|workbench-views)\.json$/.test(p)||['plugins/blender/native/blender_manifest.toml','plugins/photoshop/native/manifest.json'].includes(p)||p==='distribution/catalog/releases.lock.json'||/^distribution\/catalog\/[a-z0-9-]+\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/plugin\.json$/.test(p)||/^plugins\/[a-z0-9-]+\/server\/http-contracts\.json$/.test(p)||['plugins/process-replay/src/player.html','apps/studio/public/replay.html'].includes(p);
 const files=[];
 const reviewedPaths=[...new Set([...changes,...untracked])].sort();
 const unexpected=reviewedPaths.filter(path=>!allowed(path));

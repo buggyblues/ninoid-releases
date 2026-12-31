@@ -11,15 +11,17 @@ let sha = process.env.NINOID_SOURCE_SHA || '';
 const windowsDiagnostic = process.argv.includes('--windows-startup-diagnostic');
 const mainOnly = process.argv.includes('--main-only');
 const nativeRepair = process.argv.includes('--native-repair-051');
+const footerReview = process.argv.includes('--footer-review-051');
 const hashArg = process.argv.indexOf('--approved-main-hash');
 const approvedMainHash = hashArg < 0 ? '' : process.argv[hashArg + 1];
 const hash = value => createHash('sha256').update(value).digest('hex');
 if (windowsDiagnostic && (process.argv.includes('--main-only') || hash(sha) !== '51e65111ff9285ce3d6b0936a696b7d98f6281b6b859c5c194b5354413b6b141')) {console.error('Invalid isolated Windows diagnostic mode');process.exit(1);}
 if (hashArg >= 0 && (!mainOnly || windowsDiagnostic || !/^[a-f0-9]{64}$/.test(approvedMainHash || '') || process.argv.lastIndexOf('--approved-main-hash') !== hashArg)) { console.error('Invalid approved main hash mode'); process.exit(1); }
 if (nativeRepair && (mainOnly || windowsDiagnostic || hashArg >= 0 || process.argv.length !== 3)) { console.error('Invalid isolated native repair mode'); process.exit(1); }
+if (footerReview && (mainOnly || windowsDiagnostic || nativeRepair || hashArg >= 0 || process.argv.length !== 3)) { console.error('Invalid isolated footer review mode'); process.exit(1); }
 const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-if ((!approvedMainHash && !nativeRepair && !/^[a-f0-9]{40}$/.test(sha)) || !requestUrl || !requestToken || existsSync('source')) {
+if ((!approvedMainHash && !nativeRepair && !footerReview && !/^[a-f0-9]{40}$/.test(sha)) || !requestUrl || !requestToken || existsSync('source')) {
   console.error('Missing approved source configuration'); process.exit(1);
 }
 let token;
@@ -61,6 +63,12 @@ try {
     stage = 'approved isolated native repair identity';
     const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-blank-template-p0-20261231'],auth).split(/\s+/)[0];
     if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='0f86e2058a29b5dc5ede096cc639de0564235930bcd85f25bc9adbb4bc4819a0') throw Error('Native repair branch changed');
+    sha=actual;
+  }
+  if(footerReview){
+    stage = 'approved isolated footer review identity';
+    const actual=quiet(['ls-remote','https://github.com/'+repository+'.git','refs/heads/dot/desktop-layout-rebased-20261231'],auth).split(/\s+/)[0];
+    if(!/^[a-f0-9]{40}$/.test(actual) || hash(actual)!=='9f0db5a516902c26dccbc844402ddd68e7235a36b96816e547d4a96617db073b') throw Error('Footer review branch changed');
     sha=actual;
   }
   if(mainOnly){

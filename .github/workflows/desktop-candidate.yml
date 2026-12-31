@@ -91,7 +91,7 @@ jobs:
         elif [[ "${{ inputs.windows_recovery_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only
         elif [[ "${{ inputs.regenerate_only }}" == "true" ]]; then
-          node tools/fetch-source.mjs --main-only --approved-main-hash f14ddb6fb2bbc99b8bbd54ef3d3b7f919b3ad198357636537575edbd69f07033
+          node tools/fetch-source.mjs --footer-review-051
         elif [[ "${{ inputs.channel_review_only }}" == "true" ]]; then
           node tools/fetch-source.mjs --main-only --approved-main-hash 76c357e774d0e531e6f2cee5e50e0e14e8f011cef323e0fa8c91474a0f14af91
         elif [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
@@ -103,7 +103,7 @@ jobs:
       id: regenerate_catalog
       if: ${{ inputs.regenerate_only }}
       env:
-        NINOID_REGEN_SOURCE_HASH: "f14ddb6fb2bbc99b8bbd54ef3d3b7f919b3ad198357636537575edbd69f07033"
+        NINOID_REGEN_SOURCE_HASH: "9f0db5a516902c26dccbc844402ddd68e7235a36b96816e547d4a96617db073b"
       run: |
         set -euo pipefail
         if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL npm install -g pnpm@10.33.0 > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
@@ -114,6 +114,16 @@ jobs:
           echo "::error::Frozen dependencies failed"
           exit 1
         fi
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL node tools/desktop-footer-layout-regression.mjs > "$RUNNER_TEMP/ninoid-regeneration-summary.log" 2>&1; then
+          echo "::error::Isolated footer geometry regression failed"
+          exit 1
+        fi
+        echo "Isolated footer geometry regression passed."
+        if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL pnpm exec vitest run apps/desktop/src/rpc/template.test.ts apps/desktop/src/project-library-mcp.test.ts packages/workspace/src/store/migrations/database.test.ts > "$RUNNER_TEMP/ninoid-regeneration-summary.log" 2>&1; then
+          echo "::error::Private project and migration regression failed"
+          exit 1
+        fi
+        echo "Private project and migration regression passed."
         if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL node ../tools/regenerate-catalog-review.mjs "diagnostic-output/catalog/bundle.enc" > "$RUNNER_TEMP/ninoid-regeneration-summary.log" 2>&1; then
           echo "::error::Isolated catalog generation or verification failed"
           exit 1
