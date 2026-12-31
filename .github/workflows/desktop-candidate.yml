@@ -103,7 +103,7 @@ jobs:
       id: regenerate_catalog
       if: ${{ inputs.regenerate_only }}
       env:
-        NINOID_REGEN_SOURCE_HASH: "4cc6d63578b8ab13c184548508cabb58a3e0a3ce704722925b89d738b6a2e5ac45"
+        NINOID_REGEN_SOURCE_HASH: "c6d63578b8ab13c184548508cabb58a3e0a3ce704722925b89d738b6a2e5ac45"
       run: |
         set -euo pipefail
         if ! env -u GH_TOKEN -u GITHUB_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL npm install -g pnpm@10.33.0 > "$RUNNER_TEMP/ninoid-regeneration.log" 2>&1; then
