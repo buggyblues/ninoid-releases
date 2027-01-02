@@ -6,8 +6,18 @@
       "version": "0.1.51",
       "sourceSha256": "a1ba05e138253183a8ea203576cb6d3a4cd20aac2bc0711689110b706db853bf",
       "modes": [
-        "channel-review"
-      ]
+        "channel-review",
+        "plugin-publish"
+      ],
+      "pluginPublication": {
+        "tag": "plugins-0.1.51-049c071c8332a325",
+        "newArchives": 31,
+        "uploadBytes": 54089700,
+        "sequence": 18,
+        "archiveCount": 72,
+        "canonicalSha256": "9338fa9d14accf5dd8f6b714f65dd4802e6f21ea5eb6230a3e08f2267869caeb",
+        "noticesSha256": "483a60b6746aa2390320d37550aae4977680875a2ab991facf4f4716d8730068"
+      }
     }
   ]
 }

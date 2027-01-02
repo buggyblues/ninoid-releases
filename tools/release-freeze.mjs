@@ -59,7 +59,20 @@ export function verifyPluginPlan(freeze, tag, archives, bytes) {
   const p=freeze.pluginPublication;
   if (!p || !/^plugins-\d+\.\d+\.\d+-[a-f0-9]{16}$/.test(tag || '') ||
       !/^(0|[1-9][0-9]{0,3})$/.test(archives || '') || !/^(0|[1-9][0-9]{0,11})$/.test(bytes || '') ||
-      tag!==p.tag || archives!==String(p.newArchives) || bytes!==String(p.uploadBytes)) throw Error('Plugin publication plan not approved');
+      tag!==p.tag || archives!==String(p.newArchives) || bytes!==String(p.uploadBytes) ||
+      !Number.isSafeInteger(p.sequence) || p.sequence<1 ||
+      !Number.isSafeInteger(p.archiveCount) || p.archiveCount<1 || p.archiveCount<p.newArchives ||
+      !hashPattern.test(p.canonicalSha256 || '') || p.canonicalSha256.length!==64 ||
+      !hashPattern.test(p.noticesSha256 || '') || p.noticesSha256.length!==64) throw Error('Plugin publication plan not approved');
+}
+
+export function verifyPluginPublicationContent(freeze, channel, canonicalBytes, noticesBytes) {
+  const p=freeze.pluginPublication;
+  if (!p || channel?.tag!==p.tag || channel.sequence!==p.sequence ||
+      !Array.isArray(channel.assets) || channel.assets.length!==p.archiveCount ||
+      sha256(canonicalBytes)!==p.canonicalSha256 || sha256(noticesBytes)!==p.noticesSha256) {
+    throw Error('Approved frozen channel bytes differ');
+  }
 }
 
 if (import.meta.main) {

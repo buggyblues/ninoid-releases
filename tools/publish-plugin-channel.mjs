@@ -7,6 +7,7 @@ import {readFileSync,writeFileSync,mkdtempSync,rmSync,lstatSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
+import {approvedFreeze,verifyPluginPlan,verifyPluginPublicationContent} from './release-freeze.mjs';
 const repo='buggyblues/ninoid-plugins';
 const expectedKey='MCowBQYDK2VwAyEAOSZmEUdhpGpV5/LLhbiQvDAzlYPwt7sSqZExxLMSJ5w=';
 const e=process.env;
@@ -25,6 +26,9 @@ function child(args,extra={}) {
   return r.stdout;
 }
 try {
+  const freeze=approvedFreeze(e.NINOID_RELEASE_REF,e.NINOID_RELEASE_SHA256,'plugin-publish');
+  verifyPluginPlan(freeze,tag,e.EXPECTED_NEW_ARCHIVES,e.EXPECTED_UPLOAD_BYTES);
+  if(sha(e.NINOID_SOURCE_SHA||'')!==freeze.sourceSha256)throw Error('Unapproved publisher source identity');
   if(!e.NINOID_PLUGIN_SIGNING_KEY||!e.ACTIONS_ID_TOKEN_REQUEST_TOKEN||!e.ACTIONS_ID_TOKEN_REQUEST_URL||!/^Iv[a-zA-Z0-9]+$/.test(e.PUBLISHER_CLIENT_ID||'')||!/^\d+$/.test(e.PUBLISHER_INSTALLATION_ID||'')||!tag||!Number.isSafeInteger(count)||!Number.isSafeInteger(bytes)||!['true','false'].includes(e.PUBLISH_APPROVED))throw Error('Invalid configuration');
   const signingKey=e.NINOID_PLUGIN_SIGNING_KEY;
   const k=createPrivateKey(signingKey);
@@ -57,8 +61,9 @@ try {
   const rt=await import(pathToFileURL(join(work,'desktop-channel.ts')).href);
   if(rt.pluginPublicKey!==expectedKey||rt.pluginRepository!==repo||!rt.channelContent(bundle.channel).equals(decode64(bundle.signingContent)))throw Error('Canonical review mismatch');
   if(rt.pluginTag(bundle.channel)!==tag)throw Error('Approved inventory tag mismatch');
-  // Bind the user-approved frozen 0.1.51 inventory, origin history, and notices before signing.
-  if(tag!=='plugins-0.1.51-51bf0d0b35867e47'||bundle.channel.assets.length!==70||bundle.channel.sequence!==17||sha(rt.channelContent(bundle.channel))!=='a865bd03d8351d4a0432382a9aa859eee0b34e25f0bbeee98b2c89ed90ab21f0'||sha(decode64(bundle.notices.content))!=='483a60b6746aa2390320d37550aae4977680875a2ab991facf4f4716d8730068')throw Error('Approved frozen channel bytes differ');
+  // Bind the per-release reviewed complete canonical inventory, sequence and
+  // Notices bytes before signing; never infer approval from a matching tag alone.
+  verifyPluginPublicationContent(freeze,bundle.channel,rt.channelContent(bundle.channel),decode64(bundle.notices.content));
   // Validate the entire canonical schema using the exact host verifier.
   const sig=sign(null,rt.channelContent(bundle.channel),k).toString('base64');
   rt.verifyChannel(Buffer.from(JSON.stringify({...bundle.channel,signature:sig})+'\n'));
