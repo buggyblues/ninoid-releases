@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { approvedFreeze, resolveApprovedRelease, sha256, validateIdentity, verifyChannelLock, verifyPluginPlan } from './release-freeze.mjs';
+import { approvedFreeze, resolveApprovedRelease, sha256, validateIdentity, verifyChannelLock, verifyPluginPlan, verifyPluginPublicationContent } from './release-freeze.mjs';
 
 const ref='refs/heads/release/9.8.7-20270102';
 const sha='a'.repeat(40), digest=sha256(sha);
@@ -32,11 +32,17 @@ test('only an exact single ref at its approved commit resolves',()=>{
 test('signed channel and publication inventory retain exact gates',()=>{
   const payload={tag:'plugins-9.8.7-1234567890abcdef',assets:[{}],sequence:20};
   const lock=Buffer.from(JSON.stringify({...payload,signature:'synthetic'}));
-  const a={...record,channel:{tag:payload.tag,sequence:20,archiveCount:1,lockSha256:sha256(lock),canonicalSha256:sha256('ninoid.plugin-catalog.v1\n'+JSON.stringify(payload))},pluginPublication:{tag:payload.tag,newArchives:1,uploadBytes:10}};
+  const a={...record,channel:{tag:payload.tag,sequence:20,archiveCount:1,lockSha256:sha256(lock),canonicalSha256:sha256('ninoid.plugin-catalog.v1\n'+JSON.stringify(payload))},pluginPublication:{tag:payload.tag,newArchives:1,uploadBytes:10,sequence:20,archiveCount:1,canonicalSha256:sha256('ninoid.plugin-catalog.v1\n'+JSON.stringify(payload)),noticesSha256:sha256('notice')}};
   verifyChannelLock(a,lock);
   assert.throws(()=>verifyChannelLock(a,Buffer.concat([lock,Buffer.from(' ')])));
   assert.throws(()=>verifyChannelLock({...a,channel:{...a.channel,sequence:21}},lock));
   verifyPluginPlan(a,payload.tag,'1','10');
+  const canonical=Buffer.from('ninoid.plugin-catalog.v1\n'+JSON.stringify(payload));
+  verifyPluginPublicationContent(a,payload,canonical,Buffer.from('notice'));
+  assert.throws(()=>verifyPluginPublicationContent(a,payload,Buffer.from('wrong'),Buffer.from('notice')));
+  assert.throws(()=>verifyPluginPublicationContent(a,payload,canonical,Buffer.from('wrong notice')));
+  assert.throws(()=>verifyPluginPublicationContent(a,{...payload,sequence:21},canonical,Buffer.from('notice')));
+  assert.throws(()=>verifyPluginPlan({...a,pluginPublication:{...a.pluginPublication,canonicalSha256:''}},payload.tag,'1','10'));
   assert.throws(()=>verifyPluginPlan(a,payload.tag,'1','11'));
   assert.throws(()=>verifyPluginPlan(a,payload.tag,'01','10'));
   assert.throws(()=>verifyPluginPlan(record,payload.tag,'1','10'));

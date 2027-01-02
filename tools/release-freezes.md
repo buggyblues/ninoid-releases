@@ -30,7 +30,11 @@ product checkout. Before authorizing a new candidate, add a reviewed record to
     "pluginPublication": {
       "tag": "<approved exact plugin channel tag>",
       "newArchives": 0,
-      "uploadBytes": 0
+      "uploadBytes": 0,
+      "sequence": 1,
+      "archiveCount": 1,
+      "canonicalSha256": "<reviewed full canonical channel content digest>",
+      "noticesSha256": "<reviewed Notices bytes digest>"
     }
   }]
 }
@@ -40,7 +44,7 @@ No raw private commits, source, secrets, history, or customer context belong
 here. Each record is specific to the reviewed ref and digest; only include the
 explicitly approved modes. `channel-review` and `regenerate` are encrypted,
 non-publishing review paths. Add `plugin-publish` only after review of the exact
-tag, count, and bytes (the workflow additionally requires publication approval).
+tag, count, bytes, sequence, full canonical digest and notices digest (the workflow additionally requires publication approval; all are checked before signing).
 Add `candidate` only with the exact signed plugin lock. `desktop-publish`
 also retains the separate exact candidate-run, manifest, notes, and inventory
 approval. `reconcile` remains limited by its exact prior-run and artifact gates.
