@@ -1,4 +1,13 @@
 {
   "schema": 1,
-  "freezes": []
+  "freezes": [
+    {
+      "ref": "refs/heads/release/0.1.51-20270102-rc1",
+      "version": "0.1.51",
+      "sourceSha256": "a1ba05e138253183a8ea203576cb6d3a4cd20aac2bc0711689110b706db853bf",
+      "modes": [
+        "channel-review"
+      ]
+    }
+  ]
 }
