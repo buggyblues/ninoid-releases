@@ -69,3 +69,10 @@ Offline acceptance:
 `node --test tools/release-freeze.test.mjs tools/desktop-release-readback.test.mjs`.
 The fixture uses a real shallow local Git checkout and synthetic authorization;
 it does not invoke GitHub Actions, retrieve private source, or publish.
+
+For normal desktop candidates the approved signed lock must already be
+committed on the frozen release branch. Verify the exact immutable tag and
+all official archive bytes; do not run a moving latest sync during acceptance.
+The registry lock is checked before dependency setup and after source/build
+checks. Advancing the public plugin channel does not replace a frozen lock.
+If the intended channel changed, record a new reviewed release SHA and lock.

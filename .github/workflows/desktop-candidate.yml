@@ -216,6 +216,9 @@ jobs:
             exit 1
           fi
         }
+        if [[ "${{ inputs.native_repair_only }}" != "true" && "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
+          private_stage "Exact approved channel identity" node ../tools/release-freeze.mjs channel-lock candidate apps/desktop/plugins.lock.json
+        fi
         private_stage "Package manager" npm install -g pnpm@10.33.0
         private_stage "Frozen dependencies" pnpm install --frozen-lockfile
         if [[ "${{ inputs.native_repair_only }}" == "true" ]]; then
@@ -225,8 +228,14 @@ jobs:
         private_stage "Source plugin lock" pnpm plugin:check
         private_stage "Plugin build cache" pnpm plugin:artifacts --build-cache
         private_stage "Desktop distribution policy" pnpm desktop:plugins check
-        private_stage "Signed channel sync" pnpm desktop:plugins sync
-        private_stage "Signed channel integrity" pnpm desktop:plugins verify
+        if [[ "${{ inputs.native_repair_only }}" == "true" || "${{ inputs.diagnostic_only }}" == "true" || "${{ inputs.windows_recovery_only }}" == "true" ]]; then
+          # Historical isolated modes retain their original guards.
+          private_stage "Signed channel sync" pnpm desktop:plugins sync
+          private_stage "Signed channel integrity" pnpm desktop:plugins verify
+        else
+          cp ../tools/verify-pinned-plugin-channel.mjs tools/desktop-plugins/dot-pinned-channel-verification.mjs
+          private_stage "Exact pinned signed channel integrity" node tools/desktop-plugins/dot-pinned-channel-verification.mjs
+        fi
         if [[ "${{ inputs.diagnostic_only }}" != "true" && "${{ inputs.windows_recovery_only }}" != "true" ]]; then
           private_stage "Portable resolver regression" node --test tools/windows-links.test.mjs
           private_stage "Windows probe preparation" node ../tools/prepare-native-windows-probe.mjs "$RUNNER_TEMP/native-probe-check"
