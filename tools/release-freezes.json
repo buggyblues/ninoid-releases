@@ -18,6 +18,21 @@
         "canonicalSha256": "9338fa9d14accf5dd8f6b714f65dd4802e6f21ea5eb6230a3e08f2267869caeb",
         "noticesSha256": "483a60b6746aa2390320d37550aae4977680875a2ab991facf4f4716d8730068"
       }
+    },
+    {
+      "ref": "refs/heads/release/0.1.51-20270102-rc1",
+      "version": "0.1.51",
+      "sourceSha256": "8d2acdf5d35d99d2eb11748a5aae46b0e570fda0a13beb31110505990ffd7ec1",
+      "modes": [
+        "candidate"
+      ],
+      "channel": {
+        "tag": "plugins-0.1.51-049c071c8332a325",
+        "sequence": 18,
+        "archiveCount": 72,
+        "lockSha256": "38472b816b53867c335b61c4574d0a22f9b81ef87442cb4171cd22a1e37174ea",
+        "canonicalSha256": "9338fa9d14accf5dd8f6b714f65dd4802e6f21ea5eb6230a3e08f2267869caeb"
+      }
     }
   ]
 }
