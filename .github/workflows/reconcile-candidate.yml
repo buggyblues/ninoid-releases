@@ -1,6 +1,18 @@
 name: Reconcile exact verified desktop candidate
 on:
   workflow_dispatch:
+    inputs:
+      release_ref:
+        description: Exact approved private release branch full ref
+        required: true
+        type: string
+      source_sha256:
+        description: SHA-256 of exact approved private release commit
+        required: true
+        type: string
+env:
+  NINOID_RELEASE_REF: ${{ inputs.release_ref }}
+  NINOID_RELEASE_SHA256: ${{ inputs.source_sha256 }}
 permissions:
   contents: read
   actions: read
@@ -21,8 +33,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: Fetch exact approved private main without history
-        run: node tools/fetch-source.mjs --main-only --approved-main-hash 04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787
+      - name: Fetch exact approved private release without history
+        run: |
+          test "$NINOID_RELEASE_SHA256" = "04c0ff2c0d9e0f91ef6042cc1b0b60a85c64190c29b46cc2daf6176db1a25787"
+          node tools/fetch-source.mjs --release-only reconcile
       - name: Validate exact prior run and all native gates
         env:
           GH_TOKEN: ${{ github.token }}

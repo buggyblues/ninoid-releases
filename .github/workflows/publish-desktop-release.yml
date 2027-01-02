@@ -2,6 +2,14 @@ name: Publish desktop release
 on:
   workflow_dispatch:
     inputs:
+      release_ref:
+        description: Exact approved private release branch full ref (publication only)
+        required: false
+        type: string
+      source_sha256:
+        description: SHA-256 of approved exact private release commit (publication only)
+        required: false
+        type: string
       run_id:
         description: Successful encrypted candidate run ID
         required: true
@@ -36,6 +44,9 @@ on:
 permissions:
   contents: read
   id-token: write
+env:
+  NINOID_RELEASE_REF: ${{ inputs.release_ref }}
+  NINOID_RELEASE_SHA256: ${{ inputs.source_sha256 }}
 concurrency:
   group: publish-desktop-release
   cancel-in-progress: false
@@ -83,7 +94,9 @@ jobs:
           set -euo pipefail
           node -e 'const e=process.env;if(e.RUN_ID!=="52663399049"||e.EXPECTED_MANIFEST!=="90881549d7c3585dd94498f5c853b543e6c7d07d504801db2c8140bd9c3ce781"||e.RELEASE_TAG!=="v0.1.50-beta.20261230"||e.ALLOW_UNSIGNED_WINDOWS!=="true"||e.PUBLIC_RELEASE_APPROVED!=="true"||e.APPROVED_NOTES_HASH!=="b1de4995a57fef2a3dbddf0843242132f2c06f80d154834b610457ba37dff6ef"||require("node:crypto").createHash("sha256").update(e.RELEASE_NOTES||"").digest("hex")!=="b1de4995a57fef2a3dbddf0843242132f2c06f80d154834b610457ba37dff6ef")throw Error("Unapproved exact desktop delivery");console.log("Exact approved desktop delivery guard passed")'
       - name: Fetch exact approved private snapshot
-        run: node tools/fetch-source.mjs --main-only --approved-main-hash ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba
+        run: |
+          test "$NINOID_RELEASE_SHA256" = "ba9b4d674a682bb55cceebfe9fd73e2f2dd5dd98cc8baf68bd3f66eb5b7144ba"
+          node tools/fetch-source.mjs --release-only desktop-publish
       - name: Authenticate and reconcile approved candidate
         working-directory: source
         env:
